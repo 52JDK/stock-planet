@@ -18,17 +18,44 @@ Explore 36 markets on a 3D globe by headquarters region or industry. Coverage va
 
 ## Table of Contents
 
-- [Quick start](#quick-start)
 - [Features](#features)
-- [Project structure](#project-structure)
-- [Tech stack](#tech-stack)
-- [Acknowledgements and data sources](#acknowledgements-and-data-sources)
-- [Market data](#market-data)
 - [Controls](#controls)
+- [Quick start](#quick-start)
+- [Market data](#market-data)
 - [Deployment](#deployment)
+- [Tech stack](#tech-stack)
+- [Project structure](#project-structure)
 - [Development and verification](#development-and-verification)
 - [Design notes](#design-notes)
+- [Acknowledgements and data sources](#acknowledgements-and-data-sources)
 - [License](#license)
+
+## Features
+
+| Capability | Description |
+| --- | --- |
+| **Global quotes** | 36 markets with switchable colours. Dot size reflects converted market cap and brightness reflects the magnitude of price changes |
+| **Tiered sync** | CN, US and HK load first. The other 33 markets populate SQLite in batches |
+| **Market navigation** | “市场定位” jumps to all 36 markets; the overview card shows session status, average change, breadth, top movers, and last update time |
+| **Stock detail** | Search by market, alias, sector, name, or code (press `/`), or click a label/beam on the globe |
+| **Three cameras** | Rotating space view, satellite nadir view, and horizon arc view; selecting a stock points straight down at it |
+| **Watchlist** | Add stocks from the detail card; the list lives in your browser and can filter the globe |
+| **Layers and preferences** | Beams/labels, sector rotation, cross-market links, day/night line, reduced motion, and red/green palette are all toggleable |
+| **Session-aware scheduling** | Open-source `exchange_calendars` separates live trading hours from closed/idle sync intervals |
+
+![Market overhead view](docs/market-view.png)
+
+## Controls
+
+- **Rotate**: the space view auto-rotates. Horizontal flicks keep the axis fixed and add inertia; holding still brakes. Hold `Shift` while dragging for free rotation; press `4` to reset. Near the ground, dragging stops on release.
+- **Zoom and cameras**: scroll or pinch to zoom; `1` A-shares, `2` US, `3` Eurasia, `4` space. “卫星俯视 / 切到弧面” toggles between nadir and horizon views; zooming in settles into a true 90° nadir.
+- **Reading the globe**: click a market to fly in. Each red, green or grey dot represents a stock. Hover to see its ticker, change and name. Click or tap for details and zoom in to separate crowded points. Nearby labels dim but remain clickable.
+- **Search**: press `/` to focus, type a market name/alias (e.g. “港股”, “美股”), sector, stock name, or code, then `Enter`.
+- **Shortcuts**: `Esc` stops a flight or returns to the stock's market; arrow keys pan; `+`/`-` zoom.
+- **Day/night line**: the “晨昏线” layer is computed from device UTC time and does not indicate market hours.
+- **Reduced motion**: “减弱动效” disables rotation, inertia, and flight animation; cameras switch instantly.
+
+![Horizon view](docs/arc-view.png)
 
 ## Quick start
 
@@ -76,80 +103,6 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 Double-click [股票星球.html](./股票星球.html) in the repository root to view the self-contained original static demo offline. The engineered build does not modify it; a SHA-256 integrity test protects it.
 
-## Features
-
-| Capability | Description |
-| --- | --- |
-| **Global quotes** | 36 markets with switchable colours. Dot size reflects converted market cap and brightness reflects the magnitude of price changes |
-| **Tiered sync** | CN, US and HK load first. The other 33 markets populate SQLite in batches |
-| **Market navigation** | “市场定位” jumps to all 36 markets; the overview card shows session status, average change, breadth, top movers, and last update time |
-| **Stock detail** | Search by market, alias, sector, name, or code (press `/`), or click a label/beam on the globe |
-| **Three cameras** | Rotating space view, satellite nadir view, and horizon arc view; selecting a stock points straight down at it |
-| **Watchlist** | Add stocks from the detail card; the list lives in your browser and can filter the globe |
-| **Layers and preferences** | Beams/labels, sector rotation, cross-market links, day/night line, reduced motion, and red/green palette are all toggleable |
-| **Session-aware scheduling** | Open-source `exchange_calendars` separates live trading hours from closed/idle sync intervals |
-
-![Market overhead view](docs/market-view.png)
-
-## Project structure
-
-```text
-.
-├── .github/workflows/
-│   └── deploy.yml           # GitHub Pages build + scheduled incremental sync workflow
-├── server/                  # Python SQLite quote service & static exporter
-│   ├── db.py                # SQLite (WAL) persistence for quotes, sectors, and metadata
-│   ├── quotes.py            # Tiered fetchers, open/idle scheduler, HTTP API & --export CLI
-│   ├── global-universe.json # Fallback ticker list for regional markets
-│   └── requirements.txt
-├── src/
-│   ├── engine/              # Three.js globe, camera, gestures, labels, beams
-│   │   ├── planet.ts        # Scene assembly, frame loop, hot universe rebuild & disposal
-│   │   ├── camera.ts        # Space / overhead / horizon cameras and flights
-│   │   └── shaders/         # Surface, atmosphere, starfield, and light shaders
-│   ├── market/              # Real universe builder (universe.ts), filters & snapshot sync (live.ts)
-│   ├── hud/                 # Search, inspector, market overview, dock
-│   ├── App.tsx              # Page assembly and live/static snapshot polling
-│   ├── store.ts             # Zustand store and local preferences
-│   └── main.tsx
-├── tests/                   # Vitest: live sync, search, cameras, colours, prototype integrity
-├── docs/
-│   ├── globe-interaction.md # Globe interaction design notes (Chinese)
-│   ├── globe.png            # Screenshot
-│   └── market-view.png
-├── public/NOTICE.txt        # Retained third-party notices
-├── LICENSE                  # MIT + NO CLAUDE (MITNC-1.0)
-└── NOTICE.md                # Dependency and data notices
-```
-
-## Tech stack
-
-| Layer | Technology |
-| --- | --- |
-| Frontend | React 19, TypeScript, Tailwind CSS 4 |
-| State | Zustand |
-| 3D | Three.js (pinned to the r160 series) with custom GLSL |
-| Backend & storage | Python 3.11+, SQLite (WAL mode) |
-| Quote & calendar libraries | [AKShare](https://github.com/akfamily/akshare) (MIT), [yfinance](https://github.com/ranaroussi/yfinance) (Apache-2.0), [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) (Apache-2.0) |
-| Build & hosting | Vite, Vitest, pnpm, GitHub Pages + GitHub Actions |
-| Map data | Natural Earth / world-atlas 110m coastlines |
-
-## Acknowledgements and data sources
-
-Thanks to the maintainers and contributors of the following projects. See [server/quotes.py](./server/quotes.py) for data adapters and [package.json](./package.json) for frontend dependencies.
-
-| Purpose | Projects and sources |
-| --- | --- |
-| Quotes and company data | [AKShare](https://github.com/akfamily/akshare) retrieves A-share and Hong Kong quotes from [Sina Finance](https://finance.sina.com.cn/). [Requests](https://github.com/psf/requests) queries Sina's regional listings for A-share locations and market caps |
-| International and fallback quotes | [yfinance](https://github.com/ranaroussi/yfinance) retrieves prices, sectors, market caps and volumes from [Yahoo Finance](https://finance.yahoo.com/). It also backs up the A-share and Hong Kong feeds |
-| Trading sessions | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) supplies session times for market status and post-close refreshes |
-| Globe and coastlines | [Three.js](https://github.com/mrdoob/three.js) renders the WebGL globe. [Natural Earth](https://www.naturalearthdata.com/) and [world-atlas](https://github.com/topojson/world-atlas) provide the [110m land outlines](./src/engine/land-110m.json) |
-| Interface and tools | [React](https://github.com/facebook/react), [Zustand](https://github.com/pmndrs/zustand), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [TypeScript](https://github.com/microsoft/TypeScript), [Vite](https://github.com/vitejs/vite) and [Vitest](https://github.com/vitest-dev/vitest) |
-
-[TradingView's data coverage page](https://www.tradingview.com/data-coverage/) inspired the rotation and drag interactions described in the [design notes](./docs/globe-interaction.md). TradingView supplies no quotes to this project.
-
-The project maintains its own [location mappings and reference exchange rates](./server/geo_hq.py). When headquarters data is missing, the globe approximates locations by region, industry or market. Currency conversions use fixed reference rates. See [NOTICE.md](./NOTICE.md) and the [retained license texts](./public/NOTICE.txt).
-
 ## Market data
 
 > **MITNC-1.0 does not cover market data.** AKShare and yfinance are open-source software adapters. The underlying quotes from Sina, Yahoo Finance and other providers have separate terms.
@@ -177,18 +130,6 @@ The project maintains its own [location mappings and reference exchange rates](.
 | `QUOTE_REG_OPEN_S` / `QUOTE_REG_CLOSED_S` | Tier 3 open / idle refresh interval (seconds) | `1800` / `64800` |
 | `VITE_QUOTE_API_URL` | Backend quote API URL for the frontend (build time) | Dev default `http://127.0.0.1:8788` |
 | `VITE_SNAPSHOT_URL` | Static snapshot JSON URL (build time, `./snapshot.json` on GitHub Pages) | `./snapshot.json` in prod builds when `VITE_QUOTE_API_URL` is unset |
-
-## Controls
-
-- **Rotate**: the space view auto-rotates. Horizontal flicks keep the axis fixed and add inertia; holding still brakes. Hold `Shift` while dragging for free rotation; press `4` to reset. Near the ground, dragging stops on release.
-- **Zoom and cameras**: scroll or pinch to zoom; `1` A-shares, `2` US, `3` Eurasia, `4` space. “卫星俯视 / 切到弧面” toggles between nadir and horizon views; zooming in settles into a true 90° nadir.
-- **Reading the globe**: click a market to fly in. Each red, green or grey dot represents a stock. Hover to see its ticker, change and name. Click or tap for details and zoom in to separate crowded points. Nearby labels dim but remain clickable.
-- **Search**: press `/` to focus, type a market name/alias (e.g. “港股”, “美股”), sector, stock name, or code, then `Enter`.
-- **Shortcuts**: `Esc` stops a flight or returns to the stock's market; arrow keys pan; `+`/`-` zoom.
-- **Day/night line**: the “晨昏线” layer is computed from device UTC time and does not indicate market hours.
-- **Reduced motion**: “减弱动效” disables rotation, inertia, and flight animation; cameras switch instantly.
-
-![Horizon view](docs/arc-view.png)
 
 ## Deployment
 
@@ -224,6 +165,49 @@ The project maintains its own [location mappings and reference exchange rates](.
    The server maintains `server/market.db` and serves CORS-enabled, gzipped responses.
 
 Watchlist and motion preferences live in browser storage (separate for the file page and the HTTP page).
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript, Tailwind CSS 4 |
+| State | Zustand |
+| 3D | Three.js (pinned to the r160 series) with custom GLSL |
+| Backend & storage | Python 3.11+, SQLite (WAL mode) |
+| Quote & calendar libraries | [AKShare](https://github.com/akfamily/akshare) (MIT), [yfinance](https://github.com/ranaroussi/yfinance) (Apache-2.0), [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) (Apache-2.0) |
+| Build & hosting | Vite, Vitest, pnpm, GitHub Pages + GitHub Actions |
+| Map data | Natural Earth / world-atlas 110m coastlines |
+
+## Project structure
+
+```text
+.
+├── .github/workflows/
+│   └── deploy.yml           # GitHub Pages build + scheduled incremental sync workflow
+├── server/                  # Python SQLite quote service & static exporter
+│   ├── db.py                # SQLite (WAL) persistence for quotes, sectors, and metadata
+│   ├── quotes.py            # Tiered fetchers, open/idle scheduler, HTTP API & --export CLI
+│   ├── global-universe.json # Fallback ticker list for regional markets
+│   └── requirements.txt
+├── src/
+│   ├── engine/              # Three.js globe, camera, gestures, labels, beams
+│   │   ├── planet.ts        # Scene assembly, frame loop, hot universe rebuild & disposal
+│   │   ├── camera.ts        # Space / overhead / horizon cameras and flights
+│   │   └── shaders/         # Surface, atmosphere, starfield, and light shaders
+│   ├── market/              # Real universe builder (universe.ts), filters & snapshot sync (live.ts)
+│   ├── hud/                 # Search, inspector, market overview, dock
+│   ├── App.tsx              # Page assembly and live/static snapshot polling
+│   ├── store.ts             # Zustand store and local preferences
+│   └── main.tsx
+├── tests/                   # Vitest: live sync, search, cameras, colours, prototype integrity
+├── docs/
+│   ├── globe-interaction.md # Globe interaction design notes (Chinese)
+│   ├── globe.png            # Screenshot
+│   └── market-view.png
+├── public/NOTICE.txt        # Retained third-party notices
+├── LICENSE                  # MIT + NO CLAUDE (MITNC-1.0)
+└── NOTICE.md                # Dependency and data notices
+```
 
 ## Development and verification
 
@@ -262,6 +246,22 @@ See [Globe interaction design notes](docs/globe-interaction.md) (Chinese) for ro
 
 - [Globe interaction design notes](docs/globe-interaction.md): fixed-axis rotation, inertia, hover pauses, and retest methods.
 - [Third-party notices](NOTICE.md) and [public/NOTICE.txt](./public/NOTICE.txt): dependency and map attributions.
+
+## Acknowledgements and data sources
+
+Thanks to the maintainers and contributors of the following projects. See [server/quotes.py](./server/quotes.py) for data adapters and [package.json](./package.json) for frontend dependencies.
+
+| Purpose | Projects and sources |
+| --- | --- |
+| Quotes and company data | [AKShare](https://github.com/akfamily/akshare) retrieves A-share and Hong Kong quotes from [Sina Finance](https://finance.sina.com.cn/). [Requests](https://github.com/psf/requests) queries Sina's regional listings for A-share locations and market caps |
+| International and fallback quotes | [yfinance](https://github.com/ranaroussi/yfinance) retrieves prices, sectors, market caps and volumes from [Yahoo Finance](https://finance.yahoo.com/). It also backs up the A-share and Hong Kong feeds |
+| Trading sessions | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) supplies session times for market status and post-close refreshes |
+| Globe and coastlines | [Three.js](https://github.com/mrdoob/three.js) renders the WebGL globe. [Natural Earth](https://www.naturalearthdata.com/) and [world-atlas](https://github.com/topojson/world-atlas) provide the [110m land outlines](./src/engine/land-110m.json) |
+| Interface and tools | [React](https://github.com/facebook/react), [Zustand](https://github.com/pmndrs/zustand), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [TypeScript](https://github.com/microsoft/TypeScript), [Vite](https://github.com/vitejs/vite) and [Vitest](https://github.com/vitest-dev/vitest) |
+
+[TradingView's data coverage page](https://www.tradingview.com/data-coverage/) inspired the rotation and drag interactions described in the [design notes](./docs/globe-interaction.md). TradingView supplies no quotes to this project.
+
+The project maintains its own [location mappings and reference exchange rates](./server/geo_hq.py). When headquarters data is missing, the globe approximates locations by region, industry or market. Currency conversions use fixed reference rates. See [NOTICE.md](./NOTICE.md) and the [retained license texts](./public/NOTICE.txt).
 
 ## License
 

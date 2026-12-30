@@ -18,17 +18,44 @@
 
 ## 目录
 
-- [快速开始](#快速开始)
 - [功能](#功能)
-- [项目结构](#项目结构)
-- [技术栈](#技术栈)
-- [致谢与数据来源](#致谢与数据来源)
-- [行情数据](#行情数据)
 - [交互说明](#交互说明)
+- [快速开始](#快速开始)
+- [行情数据](#行情数据)
 - [部署](#部署)
+- [技术栈](#技术栈)
+- [项目结构](#项目结构)
 - [开发与验证](#开发与验证)
 - [设计文档](#设计文档)
+- [致谢与数据来源](#致谢与数据来源)
 - [许可证](#许可证)
+
+## 功能
+
+| 能力 | 说明 |
+| --- | --- |
+| **全球真实行情** | 36 个市场，红涨绿跌或绿涨红跌。光点大小反映折算市值，亮度反映涨跌幅度 |
+| **分级同步** | 优先同步 A 股、美股和港股，其余 33 个市场分批写入 SQLite |
+| **市场直达** | 底部「市场定位」覆盖全部 36 个市场；概览卡显示开闭市状态、平均涨跌、涨跌家数、领涨领跌与更新时间 |
+| **个股定位** | 按 `/` 搜索市场、别名、行业、股票名或代码，点击地球上的标牌或光柱进入个股详情 |
+| **三种镜头** | 太空全景自转、卫星俯视正俯、弧面地平线；选中股票后从正上方对准目标，周围标牌降低亮度 |
+| **自选** | 点击股票详情加入自选，名单保存在当前浏览器；顶部可查看自选并切换「只看自选」 |
+| **图层与偏好** | 光束标牌、板块轮动、跨市场联动、晨昏线、减弱动效、红绿配色均可开关 |
+| **开闭市调度** | 用开源 `exchange_calendars` 区分盘中与闭市：开市按梯队高频刷新，闭市进入闲时低频同步 |
+
+![市场俯视](docs/market-view.png)
+
+## 交互说明
+
+- **旋转**：全景默认自转，横拨保持地轴稳定，快拨带惯性，按稳可刹车；`Shift + 拖动` 自由旋转，按 `4` 回正。近地拖动松手即停。
+- **缩放与镜头**：滚轮/双指缩放，`1` A 股、`2` 美股、`3` 欧亚、`4` 全景；「卫星俯视 / 切到弧面」切换镜头，拉近时俯视平滑过渡到 90° 正俯。
+- **看盘**：点击市场飞入近景。地表每个红、绿或灰色圆点代表一只股票。鼠标悬停查看代码、涨跌幅和名称，点击或轻触打开详情。密集区域可继续放大。选中个股后，周围标牌仍可点击切换。
+- **搜索**：按 `/` 聚焦搜索框，输入市场名、别名（如「港股」「美股」）、行业名、股票名称或代码，回车锁定。
+- **快捷键**：`Esc` 暂停飞行或返回所属市场；方向键平移；`+`/`-` 缩放。
+- **晨昏线**：在「图层」中开启时单独按设备 UTC 时间近似计算，不代表开市状态。
+- **减弱动效**：关闭自转、惯性和飞行动画，机位直接切换。
+
+![弧面视角](docs/arc-view.png)
 
 ## 快速开始
 
@@ -76,80 +103,6 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 直接双击根目录的 [股票星球.html](./股票星球.html) 即可离线查看内嵌资源的原版静态演示页。工程版的构建和格式化均不写入该文件，并有 SHA-256 完整性测试保护。
 
-## 功能
-
-| 能力 | 说明 |
-| --- | --- |
-| **全球真实行情** | 36 个市场，红涨绿跌或绿涨红跌。光点大小反映折算市值，亮度反映涨跌幅度 |
-| **分级同步** | 优先同步 A 股、美股和港股，其余 33 个市场分批写入 SQLite |
-| **市场直达** | 底部「市场定位」覆盖全部 36 个市场；概览卡显示开闭市状态、平均涨跌、涨跌家数、领涨领跌与更新时间 |
-| **个股定位** | 按 `/` 搜索市场、别名、行业、股票名或代码，点击地球上的标牌或光柱进入个股详情 |
-| **三种镜头** | 太空全景自转、卫星俯视正俯、弧面地平线；选中股票后从正上方对准目标，周围标牌降低亮度 |
-| **自选** | 点击股票详情加入自选，名单保存在当前浏览器；顶部可查看自选并切换「只看自选」 |
-| **图层与偏好** | 光束标牌、板块轮动、跨市场联动、晨昏线、减弱动效、红绿配色均可开关 |
-| **开闭市调度** | 用开源 `exchange_calendars` 区分盘中与闭市：开市按梯队高频刷新，闭市进入闲时低频同步 |
-
-![市场俯视](docs/market-view.png)
-
-## 项目结构
-
-```text
-.
-├── .github/workflows/
-│   └── deploy.yml           # GitHub Pages 自动构建与定时增量同步流水线
-├── server/                  # Python SQLite 行情服务与静态快照导出器
-│   ├── db.py                # SQLite (WAL) 持久化层，保存行情、行业与同步元数据
-│   ├── quotes.py            # 三梯队拉取、开闭市/闲时调度、HTTP API 与 --export 导出
-│   ├── global-universe.json # 区域市场兜底股票池（名称 + Yahoo 代码）
-│   └── requirements.txt
-├── src/
-│   ├── engine/              # Three.js 地球、相机、手势、标签与光束
-│   │   ├── planet.ts        # 场景装配、帧循环、动态重建灯光与资源释放
-│   │   ├── camera.ts        # 全景/俯视/弧面镜头与飞行
-│   │   └── shaders/         # 地表、大气、星空与灯光着色器
-│   ├── market/              # 真实宇宙构建（universe.ts）、筛选搜索与快照接入（live.ts）
-│   ├── hud/                 # 搜索、个股卡、市场概览与底部控制栏
-│   ├── App.tsx              # 页面装配与实时/静态快照订阅
-│   ├── store.ts             # Zustand 状态与本地偏好存储
-│   └── main.tsx
-├── tests/                   # Vitest：动态快照、搜索、镜头、颜色、原型完整性校验
-├── docs/
-│   ├── globe-interaction.md # 全景旋转与光影设计记录
-│   ├── globe.png            # 效果截图
-│   └── market-view.png
-├── public/NOTICE.txt        # 保留的第三方许可文本
-├── LICENSE                  # MIT + NO CLAUDE (MITNC-1.0)
-└── NOTICE.md                # 第三方依赖与数据声明汇总
-```
-
-## 技术栈
-
-| 层 | 技术 |
-| --- | --- |
-| 前端 | React 19、TypeScript、Tailwind CSS 4 |
-| 状态 | Zustand |
-| 3D | Three.js（固定 r160 系列，自定义 GLSL） |
-| 后端与存储 | Python 3.11+、SQLite（WAL 模式） |
-| 行情与日历库 | [AKShare](https://github.com/akfamily/akshare)（MIT）、[yfinance](https://github.com/ranaroussi/yfinance)（Apache-2.0）、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)（Apache-2.0） |
-| 构建与部署 | Vite、Vitest、pnpm、GitHub Pages + GitHub Actions |
-| 地图数据 | Natural Earth / world-atlas 110m 海岸线 |
-
-## 致谢与数据来源
-
-感谢以下项目的维护者和贡献者。行情接口见 [server/quotes.py](./server/quotes.py)，前端依赖见 [package.json](./package.json)。
-
-| 用途 | 项目与来源 |
-| --- | --- |
-| 股票行情与公司资料 | 通过 [AKShare](https://github.com/akfamily/akshare) 获取[新浪财经](https://finance.sina.com.cn/)的 A 股、港股行情。另用 [Requests](https://github.com/psf/requests) 访问新浪地区分类，补充 A 股地区与市值 |
-| 海外行情与备用数据 | 通过 [yfinance](https://github.com/ranaroussi/yfinance) 查询 [Yahoo Finance](https://finance.yahoo.com/) 的价格、行业、市值与成交量，也用作 A 股和港股的备用来源 |
-| 交易日历 | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) 提供交易时段，供调度器判断开闭市与收盘后刷新时间 |
-| 地球与海岸线 | [Three.js](https://github.com/mrdoob/three.js) 负责 WebGL 渲染。[Natural Earth](https://www.naturalearthdata.com/) 和 [world-atlas](https://github.com/topojson/world-atlas) 提供 [110m 海岸线底图](./src/engine/land-110m.json) |
-| 界面与工具 | [React](https://github.com/facebook/react)、[Zustand](https://github.com/pmndrs/zustand)、[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)、[TypeScript](https://github.com/microsoft/TypeScript)、[Vite](https://github.com/vitejs/vite) 和 [Vitest](https://github.com/vitest-dev/vitest) |
-
-地球旋转与拖动体验参考了 [TradingView 的数据覆盖页面](https://www.tradingview.com/data-coverage/)，详见[交互设计记录](./docs/globe-interaction.md)。TradingView 不提供本项目的行情。
-
-[总部位置与汇率表](./server/geo_hq.py) 由项目维护。缺少总部资料时会按地区、行业或市场估算位置，汇率使用固定参考值。光点用于可视化，不能据此确定公司地址或实时换汇价格。第三方声明见 [NOTICE.md](./NOTICE.md) 和 [保留的许可文本](./public/NOTICE.txt)。
-
 ## 行情数据
 
 > **本项目的 MITNC-1.0 许可不覆盖行情数据。** AKShare 与 yfinance 是开源软件适配层，底层行情来自新浪、Yahoo Finance 等网站，另有使用条款。
@@ -177,18 +130,6 @@ pnpm dev --host 127.0.0.1 --port 5186
 | `QUOTE_REG_OPEN_S` / `QUOTE_REG_CLOSED_S` | 第三梯队开市 / 闲时刷新间隔（秒） | `1800` / `64800` |
 | `VITE_QUOTE_API_URL` | 前端连接独立行情服务时的地址（构建时） | 开发默认 `http://127.0.0.1:8788` |
 | `VITE_SNAPSHOT_URL` | 静态快照 JSON 地址（构建时，GitHub Pages 使用 `./snapshot.json`） | 生产构建未设 `VITE_QUOTE_API_URL` 时默认 `./snapshot.json` |
-
-## 交互说明
-
-- **旋转**：全景默认自转，横拨保持地轴稳定，快拨带惯性，按稳可刹车；`Shift + 拖动` 自由旋转，按 `4` 回正。近地拖动松手即停。
-- **缩放与镜头**：滚轮/双指缩放，`1` A 股、`2` 美股、`3` 欧亚、`4` 全景；「卫星俯视 / 切到弧面」切换镜头，拉近时俯视平滑过渡到 90° 正俯。
-- **看盘**：点击市场飞入近景。地表每个红、绿或灰色圆点代表一只股票。鼠标悬停查看代码、涨跌幅和名称，点击或轻触打开详情。密集区域可继续放大。选中个股后，周围标牌仍可点击切换。
-- **搜索**：按 `/` 聚焦搜索框，输入市场名、别名（如「港股」「美股」）、行业名、股票名称或代码，回车锁定。
-- **快捷键**：`Esc` 暂停飞行或返回所属市场；方向键平移；`+`/`-` 缩放。
-- **晨昏线**：在「图层」中开启时单独按设备 UTC 时间近似计算，不代表开市状态。
-- **减弱动效**：关闭自转、惯性和飞行动画，机位直接切换。
-
-![弧面视角](docs/arc-view.png)
 
 ## 部署
 
@@ -224,6 +165,49 @@ pnpm dev --host 127.0.0.1 --port 5186
    行情服务会自动维护本地 `server/market.db` 并输出 CORS 与 gzip 响应；反向代理可将 `/api/` 转发到 `127.0.0.1:8788`。
 
 自选与减弱动效等偏好保存在浏览器本地存储，文件版与 HTTP 版的存储空间彼此独立。
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| 前端 | React 19、TypeScript、Tailwind CSS 4 |
+| 状态 | Zustand |
+| 3D | Three.js（固定 r160 系列，自定义 GLSL） |
+| 后端与存储 | Python 3.11+、SQLite（WAL 模式） |
+| 行情与日历库 | [AKShare](https://github.com/akfamily/akshare)（MIT）、[yfinance](https://github.com/ranaroussi/yfinance)（Apache-2.0）、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)（Apache-2.0） |
+| 构建与部署 | Vite、Vitest、pnpm、GitHub Pages + GitHub Actions |
+| 地图数据 | Natural Earth / world-atlas 110m 海岸线 |
+
+## 项目结构
+
+```text
+.
+├── .github/workflows/
+│   └── deploy.yml           # GitHub Pages 自动构建与定时增量同步流水线
+├── server/                  # Python SQLite 行情服务与静态快照导出器
+│   ├── db.py                # SQLite (WAL) 持久化层，保存行情、行业与同步元数据
+│   ├── quotes.py            # 三梯队拉取、开闭市/闲时调度、HTTP API 与 --export 导出
+│   ├── global-universe.json # 区域市场兜底股票池（名称 + Yahoo 代码）
+│   └── requirements.txt
+├── src/
+│   ├── engine/              # Three.js 地球、相机、手势、标签与光束
+│   │   ├── planet.ts        # 场景装配、帧循环、动态重建灯光与资源释放
+│   │   ├── camera.ts        # 全景/俯视/弧面镜头与飞行
+│   │   └── shaders/         # 地表、大气、星空与灯光着色器
+│   ├── market/              # 真实宇宙构建（universe.ts）、筛选搜索与快照接入（live.ts）
+│   ├── hud/                 # 搜索、个股卡、市场概览与底部控制栏
+│   ├── App.tsx              # 页面装配与实时/静态快照订阅
+│   ├── store.ts             # Zustand 状态与本地偏好存储
+│   └── main.tsx
+├── tests/                   # Vitest：动态快照、搜索、镜头、颜色、原型完整性校验
+├── docs/
+│   ├── globe-interaction.md # 全景旋转与光影设计记录
+│   ├── globe.png            # 效果截图
+│   └── market-view.png
+├── public/NOTICE.txt        # 保留的第三方许可文本
+├── LICENSE                  # MIT + NO CLAUDE (MITNC-1.0)
+└── NOTICE.md                # 第三方依赖与数据声明汇总
+```
 
 ## 开发与验证
 
@@ -262,6 +246,22 @@ python server/quotes.py --export dist/snapshot.json --bootstrap-all
 
 - [全景旋转与光影设计决策](docs/globe-interaction.md)：固定地轴、惯性、悬停暂停、渲染与复测方法。
 - [第三方声明](NOTICE.md) 与 [public/NOTICE.txt](./public/NOTICE.txt)：依赖与地图数据署名。
+
+## 致谢与数据来源
+
+感谢以下项目的维护者和贡献者。行情接口见 [server/quotes.py](./server/quotes.py)，前端依赖见 [package.json](./package.json)。
+
+| 用途 | 项目与来源 |
+| --- | --- |
+| 股票行情与公司资料 | 通过 [AKShare](https://github.com/akfamily/akshare) 获取[新浪财经](https://finance.sina.com.cn/)的 A 股、港股行情。另用 [Requests](https://github.com/psf/requests) 访问新浪地区分类，补充 A 股地区与市值 |
+| 海外行情与备用数据 | 通过 [yfinance](https://github.com/ranaroussi/yfinance) 查询 [Yahoo Finance](https://finance.yahoo.com/) 的价格、行业、市值与成交量，也用作 A 股和港股的备用来源 |
+| 交易日历 | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) 提供交易时段，供调度器判断开闭市与收盘后刷新时间 |
+| 地球与海岸线 | [Three.js](https://github.com/mrdoob/three.js) 负责 WebGL 渲染。[Natural Earth](https://www.naturalearthdata.com/) 和 [world-atlas](https://github.com/topojson/world-atlas) 提供 [110m 海岸线底图](./src/engine/land-110m.json) |
+| 界面与工具 | [React](https://github.com/facebook/react)、[Zustand](https://github.com/pmndrs/zustand)、[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)、[TypeScript](https://github.com/microsoft/TypeScript)、[Vite](https://github.com/vitejs/vite) 和 [Vitest](https://github.com/vitest-dev/vitest) |
+
+地球旋转与拖动体验参考了 [TradingView 的数据覆盖页面](https://www.tradingview.com/data-coverage/)，详见[交互设计记录](./docs/globe-interaction.md)。TradingView 不提供本项目的行情。
+
+[总部位置与汇率表](./server/geo_hq.py) 由项目维护。缺少总部资料时会按地区、行业或市场估算位置，汇率使用固定参考值。光点用于可视化，不能据此确定公司地址或实时换汇价格。第三方声明见 [NOTICE.md](./NOTICE.md) 和 [保留的许可文本](./public/NOTICE.txt)。
 
 ## 许可证
 
