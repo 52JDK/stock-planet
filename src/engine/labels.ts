@@ -1,0 +1,385 @@
+import { Vector3 as V, type PerspectiveCamera } from 'three'
+import type { Target, Universe, Stock } from '../market/types'
+import { tint, change } from '../market/filters'
+import type { HUDState } from '../store'
+import type { Lights } from './lights'
+import type { Navigation } from './camera'
+import { R, clamp, smooth } from './geo'
+const { abs, max } = Math
+export type Tag = HTMLButtonElement & { item?: Target | null; content?: string }
+export interface Bounds {
+  header: HTMLElement
+  footer: HTMLElement
+  drawer: HTMLElement
+}
+export function createLabels(
+  camera: PerspectiveCamera,
+  labelsLayer: HTMLElement,
+  { markets, cities }: Universe,
+  { marks }: Lights,
+  navigation: Navigation,
+  bounds: Bounds,
+) {
+  const { cam, go } = navigation
+  const pointer = { x: -1000, y: -1000, moved: false, tag: null as Tag | null }
+  const clear = () => {
+    pointer.x = pointer.y = -1000
+    pointer.moved = false
+    pointer.tag = null
+  }
+  const track = (e: PointerEvent) => {
+    const target = e.target
+    if (e.pointerType !== 'mouse' || e.buttons || !(target instanceof Element)) return clear()
+    if (!labelsLayer.contains(target) && target.parentElement?.id !== 'canvas-container') return clear()
+    pointer.moved = true
+    pointer.x = e.clientX
+    pointer.y = e.clientY
+    pointer.tag = target.closest<Tag>('button')
+  }
+  const events = new AbortController()
+  const { signal } = events
+  window.addEventListener('pointermove', track, { signal })
+  window.addEventListener('pointerdown', clear, { signal })
+  window.addEventListener('pointercancel', clear, { signal })
+  window.addEventListener('blur', clear, { signal })
+  document.documentElement.addEventListener('pointerleave', clear, { signal })
+  function dispose() {
+    events.abort()
+  }
+  let drewLines = false
+  let labelOpacity = 1
+  // Project labels in priority order. Use tangent-plane horizon to cull far side tags.
+  const lines = document.createElement('canvas')
+  lines.id = 'lines'
+  labelsLayer.appendChild(lines)
+  const ink = lines.getContext('2d')!,
+    pool: Tag[] = [],
+    q = new V()
+  let W: number, H: number, topLimit: number, bottomLimit: number
+  function resize(width: number, height: number) {
+    W = lines.width = width
+    H = lines.height = height
+  }
+  function project(p: V) {
+    if (camera.position.dot(p) < R * R - 1) return
+    q.copy(p).project(camera)
+    if (abs(q.x) > 1 || abs(q.y) > 1 || abs(q.z) > 1) return
+    return [((q.x + 1) * W) / 2, ((1 - q.y) * H) / 2]
+  }
+  function addTag() {
+    let el: Tag = document.createElement('button')
+    labelsLayer.appendChild(el)
+    pool.push(el)
+    el.onclick = (event) => {
+      if (event.detail === 0 && el.item) go(el.item)
+    }
+    return el
+  }
+  let used: number, placed: number[][], observed: Stock | null
+  function label(
+    item: Target | null,
+    xy: number[] | undefined,
+    title: string,
+    cls: string,
+    opacity = 1,
+    macro = false,
+    sector?: number[],
+  ) {
+    if (!xy || opacity <= 0) return
+    const [x, y] = xy,
+      width = Array.from(title).reduce((a, t) => a + (t.charCodeAt(0) > 127 ? 12 : 7), macro ? 36 : 22),
+      height = macro ? 30 : 26
+    const focused = item !== null && item === observed
+    const shifts = sector
+      ? [
+          [0, -6],
+          [0, -24],
+          [width * 0.52, -12],
+          [-width * 0.52, -12],
+          [0, 16],
+          [0, sector[1] - y - 30],
+        ]
+      : macro
+        ? [
+            [0, -24],
+            [0, 28],
+            [-width * 0.66, -40],
+            [width * 0.66, 38],
+            [0, -65],
+            [0, 65],
+            [width, -16],
+            [-width, 18],
+            [width, -70],
+            [-width, 65],
+            [width * 1.5, 45],
+            [-width * 1.5, -45],
+          ]
+        : focused
+          ? [
+              [0, -32],
+              [0, 32],
+              [width / 2 + 20, 0],
+              [-width / 2 - 20, 0],
+            ]
+          : [[0, -6]]
+    for (let [dx, dy] of shifts) {
+      const cx = x + dx,
+        cy = y + dy,
+        l = cx - width / 2,
+        r = l + width,
+        t = cy - height / 2,
+        b = t + height
+      if (
+        l < 8 ||
+        r > W - 8 ||
+        t < topLimit ||
+        b > bottomLimit ||
+        placed.some((a) => a[0] < r && a[2] > l && a[1] < b && a[3] > t)
+      )
+        continue
+      if (sector) {
+        // Dotted stems identify industry centres, distinct from solid flow paths.
+        drewLines = true
+        ink.save()
+        ink.globalAlpha = opacity
+        ink.lineWidth = 1
+        ink.strokeStyle = '#b6e1ffb8'
+        ink.beginPath()
+        ink.arc(sector[0], sector[1], 4, 0, Math.PI * 2)
+        ink.stroke()
+        if (Math.abs(cy - sector[1]) > 20) {
+          const sign = Math.sign(cy - sector[1])
+          ink.setLineDash([2, 4])
+          ink.beginPath()
+          ink.moveTo(sector[0], sector[1] + sign * 7)
+          ink.lineTo(cx, cy - sign * 11)
+          ink.stroke()
+        }
+        ink.restore()
+        placed.push([sector[0] - 6, sector[1] - 6, sector[0] + 6, sector[1] + 6])
+      }
+      if (macro || focused) {
+        drewLines = true
+        ink.beginPath()
+        ink.moveTo(x, y)
+        ink.lineTo(cx, cy)
+        ink.lineWidth = focused ? 1 : 0.8
+        ink.strokeStyle = 'rgba(138,209,255,' + opacity * (focused ? 0.9 : 0.65) + ')'
+        ink.stroke()
+        if (macro) {
+          ink.beginPath()
+          ink.arc(x, y, 2, 0, 7)
+          ink.fillStyle = '#93dffc'
+          ink.fill()
+        }
+      }
+      placed.push([l, t, r, b])
+      const el = pool[used] || addTag()
+      used++
+      if (el.content !== title) {
+        if (item) {
+          const split = title.lastIndexOf(' ')
+          const span = document.createElement('span')
+          span.style.color = tint(item.pct)
+          span.textContent = title.slice(split + 1)
+          el.replaceChildren(title.slice(0, split + 1), span)
+        } else el.textContent = title
+        el.content = title
+      }
+      if (el.className !== cls) el.className = cls
+      el.item = item
+      el.hidden = false
+      el.style.left = cx.toFixed(1) + 'px'
+      el.style.top = cy.toFixed(1) + 'px'
+      el.style.opacity = opacity.toFixed(2)
+      el.style.pointerEvents = item && opacity > 0.45 ? 'auto' : 'none'
+      el.tabIndex = item ? 0 : -1
+      return
+    }
+  }
+  function labels(
+    t: number,
+    dt: number,
+    state: HUDState,
+    { hasWatch, extra, neighbors }: ReturnType<Lights['sync']>,
+  ) {
+    observed = state.selected
+    const { beams, calm, market } = state
+    used = 0
+    placed = []
+    if (drewLines) {
+      ink.clearRect(0, 0, W, H)
+      drewLines = false
+    }
+    topLimit = bounds.header.getBoundingClientRect().bottom + 6
+    bottomLimit = bounds.footer.getBoundingClientRect().top - 6
+    const drawer = !bounds.drawer.hidden ? bounds.drawer.getBoundingClientRect() : null
+    if (drawer) placed.push([drawer.left - 6, drawer.top - 6, drawer.right + 6, drawer.bottom + 6])
+    const view = camera.view
+    const targetY = observed ? H * 0.43 : H / 2
+    const centerCovered = drawer && drawer.left < W / 2 + 24 && drawer.right > W / 2 - 24
+    const clearY =
+      drawer &&
+      centerCovered &&
+      (drawer.top < targetY + 36 || (market && !observed && cam.overhead > 0.55 && W < 850))
+        ? Math.min(targetY, (topLimit + drawer.top) / 2)
+        : targetY
+    if (clearY < H / 2) {
+      // Keep the map's center above the card when they share the same column.
+      const offset = Math.round(H / 2 - clearY)
+      if (!view?.enabled || view.fullWidth !== W || view.fullHeight !== H || view.offsetY !== offset)
+        camera.setViewOffset(W, H, 0, offset, W, H)
+    } else if (view?.enabled) camera.clearViewOffset()
+    let wide = smooth(76, 136, navigation.viewDepth),
+      low = 1 - smooth(18, 34, cam.z)
+    const overhead = cam.overhead > 0.55 && navigation.viewDepth < 105
+    for (let mk of marks) {
+      const { stk: s, holder, mat, ring, scale, h } = mk
+      const active =
+        !observed &&
+        (!market || s.m === market) &&
+        beams &&
+        s.active &&
+        wide < 1 &&
+        s.normal.dot(camera.position) > R - 0.01
+      holder.visible = active && !overhead
+      mk.xy = undefined
+      if (!active) continue
+      if (overhead) {
+        mk.xy = project(s.pos)
+        continue
+      }
+      let pulse = calm ? 0.26 : (t * 0.65 + s.idx * 0.15) % 1
+      mat.uniforms.uOpacity.value = (1 - wide) * 0.82
+      ring.material.opacity = (1 - wide) * (1 - pulse) * 0.95
+      ring.scale.setScalar(scale * (1 + pulse * 2.4))
+      const distance = s.pos.distanceTo(camera.position)
+      holder.scale.setScalar(clamp(distance / 27, 0.11, 1))
+      mk.xy = project(s.pos.clone().addScaledVector(s.normal, (h + 0.3) * holder.scale.y))
+    }
+    const caption = (s: Stock) => s.name + ' ' + (s.pct >= 0 ? '+' : '') + s.pct.toFixed(1) + '%'
+    if (observed && wide < 1) {
+      const xy = project(observed.pos)
+      if (xy) {
+        label(
+          observed,
+          xy,
+          observed.name + ' ' + change(observed.pct),
+          'beacon-tag stock-focus-tag',
+          1 - wide,
+        )
+        drewLines = true
+        ink.beginPath()
+        ink.arc(xy[0], xy[1], 9, 0, 2 * Math.PI)
+        ink.fillStyle = '#061626'
+        ink.fill()
+        ink.lineWidth = 1.5
+        ink.strokeStyle = '#8ad1ff'
+        ink.stroke()
+        ink.beginPath()
+        ink.arc(xy[0], xy[1], 3, 0, 2 * Math.PI)
+        ink.fillStyle = '#d4eeff'
+        ink.fill()
+      }
+      if (beams) {
+        for (const s of neighbors) {
+          label(s, project(s.pos), caption(s), 'lod-tag stock-context-tag', 1 - wide)
+          if (used >= (W < 560 ? 4 : 7)) break
+        }
+      }
+    }
+    const globe = smooth(200, 390, cam.z)
+    labelOpacity += ((navigation.rotating ? 0 : 1) - labelOpacity) * (1 - Math.exp(-dt * 13))
+    if (!observed && !market && wide > 0.1 && beams) {
+      const projected = markets.flatMap((m) => {
+        const xy = project(m.pos)
+        return m.show && xy ? [{ m, xy }] : []
+      })
+      const distance = ({ xy }: { xy: number[] }) => Math.hypot(xy[0] - pointer.x, xy[1] - pointer.y)
+      const tag = pointer.tag
+      const tagged = tag && !tag.hidden && tag.matches(':hover') ? tag.item : null
+      const nearest =
+        projected.find((item) => item.m === tagged) ??
+        projected.filter((item) => distance(item) < 48).sort((a, b) => distance(a) - distance(b))[0]
+      const active = navigation.hoverMarket(nearest?.m ?? null, dt, pointer.moved)
+      const hovered = projected.find((item) => item.m === active)
+      if (hovered) projected.unshift(...projected.splice(projected.indexOf(hovered), 1))
+      for (const item of projected) {
+        const { m, xy } = item
+        // Let the lights carry the overview. Hover reveals any region and
+        // pausing rotation restores all badges for comparison.
+        const compact = state.cruising && state.spotlight === 'all' && item !== hovered
+        const alpha = wide * labelOpacity * (compact ? 1 - globe : 1)
+        if (alpha > 0.03) label(m, xy, m.name + ' ' + change(m.pct), 'beacon-tag market', alpha, true)
+      }
+    } else navigation.hoverMarket(null, dt)
+    pointer.moved = false
+    if (!observed && beams && wide < 1) {
+      const districts = overhead && market && state.spotlight === 'all'
+      if (districts) {
+        for (const city of market.groups) {
+          const center = project(city.pos)
+          if (!center) continue
+          const caption = project(city.caption)
+          if (!caption) continue
+          const y = center[1] + clamp(caption[1] - center[1], 38, 76)
+          label(
+            null,
+            [center[0], y],
+            city.name,
+            'metro-label market-sector-label',
+            1 - wide,
+            false,
+            center,
+          )
+        }
+      }
+      const sectorCount = used
+      let visible = marks.filter((a) => a.xy)
+      visible.sort(
+        (a, b) => Number(b.stk.isWatch) - Number(a.stk.isWatch) || b.stk.turnover - a.stk.turnover,
+      )
+      for (let { stk: s, xy } of visible) {
+        const variant = overhead ? ' overhead-tag' : s.pct >= 7 ? ' surge-glow' : ''
+        label(s, xy, caption(s), 'beacon-tag' + variant, 1 - wide, overhead)
+        if (overhead && used - sectorCount >= (W < 560 ? 5 : 14)) break
+      }
+      const detail = low > 0 && (!market || cam.z < navigation.locationZoom(market) * 0.72)
+      if (detail || state.spotlight !== 'all' || hasWatch) {
+        const cap = used + clamp(Math.floor((W * H) / 66000), 5, 24)
+        for (let s of extra) {
+          if (market && s.m !== market) continue
+          if (!s.isWatch && (state.spotlight === 'all' ? !detail : !s.active)) continue
+          let xy = project(s.pos)
+          if (!xy || s.pos.distanceTo(camera.position) > max(48, cam.z * 1.65)) continue
+          label(
+            s,
+            xy,
+            caption(s),
+            s.isWatch ? 'beacon-tag watch-glow' : 'lod-tag',
+            s.isWatch || state.spotlight !== 'all' ? 1 - wide : low,
+          )
+          if (used >= cap) break
+        }
+      }
+      if (!districts)
+        for (let c of cities) {
+          if (market && c.m !== market) continue
+          if (
+            (c.caption.dot(camera.position) - R * R) / (R * c.caption.distanceTo(camera.position)) <
+            0.085
+          )
+            continue
+          label(
+            null,
+            project(c.caption),
+            c.name,
+            market ? 'metro-label market-sector-label' : 'metro-label',
+            1 - wide,
+          )
+        }
+    }
+    for (let i = used; i < pool.length; i++) if (!pool[i].hidden) pool[i].hidden = true
+  }
+  return { labels, resize, project, dispose }
+}

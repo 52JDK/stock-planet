@@ -1,0 +1,43 @@
+{
+  "name": "stock-planet",
+  "version": "0.2.0",
+  "license": "MIT",
+  "description": "Interactive 3D globe of global market snapshots",
+  "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "api": "python server/quotes.py",
+    "dev:all": "concurrently -k -n api,web \"python server/quotes.py\" \"vite\"",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write src tests index.html vite.config.ts"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "0.160.1",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/three": "~0.160.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^10.1.0",
+    "prettier": "^3.5.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^7.0.0",
+    "vitest": "^4.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

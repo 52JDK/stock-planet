@@ -1,0 +1,44 @@
+# Third-party notices
+
+Stock Planet's own code is released under the MIT License (see [LICENSE](./LICENSE)).
+The components below remain under their own licenses. Data is not covered by
+the project license.
+
+## Runtime code and data
+
+- **Three.js** — MIT License. Copyright (c) 2010-2023 three.js authors.
+- **React / React DOM** — MIT License. Copyright (c) Meta Platforms, Inc. and affiliates.
+- **Zustand** — MIT License. Copyright (c) Pooya Parsa (pmndrs).
+- **yfinance** — Apache License 2.0. Copyright (c) Ran Aroussi and contributors.
+  Yahoo finance data is intended for personal use; see the library README for details.
+- **AKShare** — MIT License. Copyright (c) AKShare contributors.
+  Its data is provided for academic research; see the AKShare README and data-source terms.
+- **exchange_calendars** — Apache License 2.0. Copyright (c) gerrymanoim/exchange_calendars contributors.
+  Trade calendars only; not a market-data feed.
+
+## Build and development dependencies
+
+- **Tailwind CSS** — MIT License. Copyright (c) Tailwind Labs, Inc.
+- **Vite** — MIT License. Copyright (c) Vite contributors / Evan You.
+- **TypeScript** — Apache License 2.0. Copyright (c) Microsoft Corporation.
+- **Vitest** — MIT License. Copyright (c) Vitest contributors.
+- **Prettier** — MIT License. Copyright (c) Prettier contributors.
+- **concurrently** — MIT License. Copyright (c) Kimmo Brunfeldt and contributors.
+- React, Vite, Tailwind and other packages are listed in `package.json` and
+  `pnpm-lock.yaml`; their package metadata governs use. Run
+  `pnpm licenses list --long` for a generated list from the installed tree.
+
+## Maps and datasets
+
+- **Natural Earth / world-atlas land outlines** — public-domain / permissive
+  datasets. The processed coastline is bundled in `src/engine/land-110m.json`.
+  See [NOTICE](./public/NOTICE.txt) for the retained notices for Three.js,
+  world-atlas and Tailwind CSS.
+
+## Market data
+
+AKShare and yfinance are open-source *software*, but the market data and
+websites they access are **not** open data. They may be delayed, incomplete, or
+subject to source-site terms and personal-use restrictions. See the
+"行情数据声明" section in [README.md](./README.md). Do not redistribute a
+snapshot of market data as if it were covered by this project's MIT License.

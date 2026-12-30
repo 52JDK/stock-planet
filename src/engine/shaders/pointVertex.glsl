@@ -1,0 +1,32 @@
+attribute vec3 aColor;
+attribute float aSpacing;
+attribute float aSize;
+attribute float aAlpha;
+attribute float aSeed;
+varying vec3 vColor;
+varying float vAlpha;
+varying float vDefocus;
+varying float vGlow;
+uniform float uTime;
+uniform float uPixelRatio;
+uniform float uOverview;
+uniform float uFocus;
+uniform vec3 uFocusPosition;
+
+void main() {
+  float twinkle = .90+.10*sin(uTime*2.4+aSeed);
+  vec4 mv = modelViewMatrix*vec4(position,1.);
+  float k = smoothstep(60.,350.,-mv.z);
+  vColor = aColor;
+  vDefocus = uFocus * step(.001, distance(position, uFocusPosition));
+  float nearSize = aSize*min(2.6,56./max(7.,-mv.z));
+  // Keep subpixel movement visible between pixels, with extra space for
+  // a soft shoulder on the brightest individual stocks in orbit.
+  vGlow = k * smoothstep(7.15,9.0,aSize);
+  float width = mix(nearSize, 2.35+aSize*.45, k);
+  gl_PointSize = uPixelRatio * width * (1.+vGlow*1.5) * mix(1.,1.8,vDefocus);
+  float viewCos = dot(normalize(position),normalize(cameraPosition-position));
+  float limbFade = mix(1.,smoothstep(.015,.42,viewCos),k);
+  vAlpha = aAlpha*mix(twinkle,.58,k)*mix(1.,aSpacing,uOverview)*limbFade;
+  gl_Position = projectionMatrix*mv;
+}
