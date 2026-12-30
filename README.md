@@ -2,11 +2,15 @@
 
 # 股票星球 · Stock Planet
 
+<a href="https://github.com/52JDK"><img src="./public/52jdk.jpg" alt="52JDK" width="36" height="36"></a>
+
+[@52JDK](https://github.com/52JDK) · [GitHub 仓库](https://github.com/52JDK/stock-planet) · [致谢与数据来源](#致谢与数据来源)
+
 ![工程版全球视角](docs/globe.png)
 
 **从太空看全球市场，在地球上点亮每一只股票。**
 
-36 个全球市场、16,600+ 只真实股票的交互式 3D 地球：A 股、美股、港股全市场覆盖，其余市场按开闭市与闲时策略自动入库刷新；无模拟行情占位，重启从本地 SQLite 秒级加载。
+在 3D 地球上浏览 36 个市场的股票行情，按公司总部所在地区或行业聚落探索涨跌。实际覆盖数量随数据源变化，重启时从 SQLite 加载最近一次成功的快照。
 
 **[在线体验（GitHub Pages）](https://52jdk.github.io/stock-planet/)** · **中文版** · [English](./README.en.md)
 
@@ -18,6 +22,7 @@
 - [功能](#功能)
 - [项目结构](#项目结构)
 - [技术栈](#技术栈)
+- [致谢与数据来源](#致谢与数据来源)
 - [行情数据](#行情数据)
 - [交互说明](#交互说明)
 - [部署](#部署)
@@ -54,7 +59,7 @@ pnpm dev:all
 
 打开 [http://127.0.0.1:5186/](http://127.0.0.1:5186/)。
 
-- 首次空库启动时，后端会优先并行拉取 A 股、美股、港股写入 `server/market.db`（约 20 秒），页面顶部依次显示「行情加载中」→「同步中 X/36」→「全球行情」，其余市场在后台温和补齐，地球灯光动态增量点亮、不重置相机视角。
+- 首次启动时，后端优先并行拉取 A 股、美股、港股写入 `server/market.db`，再分批补齐其余市场。首次同步耗时取决于网络和数据源。更新失败时，已有行情会保留，市场概览会提示快照时间。
 - 之后每次重启都会直接从本地 `server/market.db` 秒级加载上一份真实快照，不包含模拟行情。
 
 ### 或分开启动
@@ -75,8 +80,8 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 | 能力 | 说明 |
 | --- | --- |
-| **全球真实行情** | 36 个市场、16,600+ 只真实股票以红涨/绿跌（可切换绿涨/红跌）灯光展示，悬停市场查看平均涨跌 |
-| **主流拉满 + 闲时入库** | A 股、美股、港股拉满全市场，其余 33 个市场分梯队按开闭市与闲时策略自动持久化到 SQLite |
+| **全球真实行情** | 36 个市场，红涨绿跌或绿涨红跌。光点大小反映折算市值，亮度反映涨跌幅度 |
+| **分级同步** | 优先同步 A 股、美股和港股，其余 33 个市场分批写入 SQLite |
 | **市场直达** | 底部「市场定位」覆盖全部 36 个市场；概览卡显示开闭市状态、平均涨跌、涨跌家数、领涨领跌与更新时间 |
 | **个股定位** | 按 `/` 搜索市场、别名、行业、股票名或代码，点击地球上的标牌或光柱进入个股详情 |
 | **三种镜头** | 太空全景自转、卫星俯视正俯、弧面地平线；选中股票后从正上方对准目标，周围标牌虚化 |
@@ -129,6 +134,22 @@ pnpm dev --host 127.0.0.1 --port 5186
 | 构建与部署 | Vite、Vitest、pnpm、GitHub Pages + GitHub Actions |
 | 地图数据 | Natural Earth / world-atlas 110m 海岸线（保留原许可与署名） |
 
+## 致谢与数据来源
+
+感谢以下项目的维护者和贡献者。行情接口见 [server/quotes.py](./server/quotes.py)，前端依赖见 [package.json](./package.json)。
+
+| 用途 | 项目与来源 |
+| --- | --- |
+| 股票行情与公司资料 | 通过 [AKShare](https://github.com/akfamily/akshare) 获取[新浪财经](https://finance.sina.com.cn/)的 A 股、港股行情。另用 [Requests](https://github.com/psf/requests) 访问新浪地区分类，补充 A 股地区与市值 |
+| 海外行情与备用数据 | 通过 [yfinance](https://github.com/ranaroussi/yfinance) 查询 [Yahoo Finance](https://finance.yahoo.com/) 的价格、行业、市值与成交量，也用作 A 股和港股的备用来源 |
+| 交易日历 | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) 提供交易时段，供调度器判断开闭市与收盘后刷新时间 |
+| 地球与海岸线 | [Three.js](https://github.com/mrdoob/three.js) 负责 WebGL 渲染。[Natural Earth](https://www.naturalearthdata.com/) 和 [world-atlas](https://github.com/topojson/world-atlas) 提供 [110m 海岸线底图](./src/engine/land-110m.json) |
+| 界面与工具 | [React](https://github.com/facebook/react)、[Zustand](https://github.com/pmndrs/zustand)、[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)、[TypeScript](https://github.com/microsoft/TypeScript)、[Vite](https://github.com/vitejs/vite) 和 [Vitest](https://github.com/vitest-dev/vitest) |
+
+地球旋转与拖动体验参考了 [TradingView 的数据覆盖页面](https://www.tradingview.com/data-coverage/)，详见[交互设计记录](./docs/globe-interaction.md)。TradingView 不提供本项目的行情。
+
+[总部位置与汇率表](./server/geo_hq.py) 由项目维护。缺少总部资料时会按地区、行业或市场估算位置，汇率使用固定参考值。光点用于可视化，不能据此确定公司地址或实时换汇价格。第三方声明见 [NOTICE.md](./NOTICE.md) 和 [保留的许可文本](./public/NOTICE.txt)。
+
 ## 行情数据
 
 > **本项目的 MIT License 只覆盖项目自身源代码，不覆盖行情数据。** AKShare 与 yfinance 是开源软件适配层，底层行情来自公开网站（新浪、Yahoo Finance 等），不是开放授权的数据集。
@@ -141,7 +162,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 | **开闭市日历** | 32 个交易所日历 | `exchange_calendars` | 区分开市中 / 已闭市 | 用于调度与市场概览展示 |
 
 - 所有拉取到的真实行情、真实 GICS 行业和更新时间都会写入 `server/market.db`（已被 `.gitignore` 忽略，不提交入库）。
-- A 股（新浪源）与港股（新浪源）成交额为真实成交额；其他市场由成交量 × 最新价估算并按当地币种展示；免费源不含主力资金净流。
+- 新浪源优先采用成交额字段，港股缺少该字段时使用成交量 × 最新价估算。Yahoo Finance 源一律按成交量 × 最新价估算，包括切换至备用源的 A 股和港股。免费源不含主力资金净流。
 - 菲律宾市场因 Yahoo 无本地行情，尚未接入。
 - 行情可能延迟、缺失或触发限流；AKShare 数据仅供学术研究，Yahoo 行情仅供个人使用。**本项目适合个人研究与原型演示，不适合直接作为实盘或商用数据源。** 如需正式上线，请换成有授权和 SLA 的持牌行情服务。
 
@@ -178,8 +199,8 @@ pnpm dev --host 127.0.0.1 --port 5186
 1. 在仓库 **Settings → Pages** 中将 Source 设为 **GitHub Actions**。
 2. 流水线自动完成：
    - 前端 `pnpm typecheck`、`pnpm test`、`pnpm build`（注入 `VITE_SNAPSHOT_URL=./snapshot.json`）；
-   - 通过 `actions/cache` 恢复并持久化 `server/market.db`；
-   - 运行 `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4` 增量同步行情并导出静态快照；
+   - 运行 `python -m unittest discover -s server`，通过后用 `actions/cache` 恢复并持久化 `server/market.db`。
+   - 运行 `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4`。同一轮会刷新到期的开市市场、需要收盘补刷的市场、待初始化的市场以及最多 4 个闲时市场。失败后至少间隔 2 分钟再试。
    - 通过 `actions/deploy-pages` 发布 `dist/`（不污染 git 提交历史）。
 3. 定时任务每 30 分钟自动同步一次开市市场与最多 4 个闲时市场；也可在 **Actions → Deploy Stock Planet to GitHub Pages → Run workflow** 中手动触发（勾选 `force_all` 可强制全量刷新 36 个市场）。
 
@@ -209,6 +230,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 ```bash
 pnpm typecheck   # TypeScript 严格检查
 pnpm test        # Vitest：动态快照、搜索、镜头、颜色、原型完整性
+python -m unittest discover -s server  # 使用临时数据库离线测试调度、失败恢复与快照导出
 pnpm format      # Prettier 格式化 src/、tests/ 与入口文件
 pnpm preview     # 预览构建产物 dist/
 ```

@@ -331,6 +331,40 @@ dialog::backdrop {
 dialog p {
   margin-top: 12px;
 }
+dialog a {
+  color: #7dd3fc;
+}
+.project-links a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 9px;
+  color: #cbd9eb;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 999px;
+}
+.project-links a:first-child {
+  padding-left: 4px;
+}
+.project-links::before {
+  content: '';
+  order: 1;
+  height: 12px;
+  border-left: 1px solid #334155;
+}
+.project-links a:last-child {
+  order: 2;
+}
+.project-links a:hover,
+dialog a:hover {
+  color: white;
+  background-color: #7dd3fc18;
+}
+a:focus-visible {
+  outline: 2px solid #7dd3fc;
+}
 #search-results button {
   padding: 7px 10px;
   font-size: 12px;
@@ -543,7 +577,7 @@ dialog p {
   background: #1b2d41;
   color: #e8f3fc;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .dock-btn,
   .pill-btn {
     padding: 5px 7px;
@@ -556,7 +590,7 @@ dialog p {
     display: none;
   }
 }
-@media (max-width: 850px) {
+@media (max-width: 1050px) {
   nav {
     order: 3;
     margin: auto;
@@ -572,6 +606,14 @@ dialog p {
   }
 }
 @media (max-width: 555px) {
+  .header-tools {
+    gap: 4px;
+  }
+  .project-links a {
+    padding-inline: 5px;
+    gap: 2px;
+    font-size: 10px;
+  }
   .dock-btn,
   .pill-btn {
     font-size: 10px;
@@ -585,7 +627,11 @@ dialog p {
     gap: 5px !important;
   }
   #stock-search {
-    width: 132px;
+    width: clamp(100px, calc(100vw - 366px), 145px);
+  }
+  #stock-search:placeholder-shown {
+    padding-inline: 6px;
+    font-size: 10px;
   }
   .beacon-tag {
     font-size: 10px;
@@ -944,7 +990,51 @@ nav,
     place-items: center;
   }
 }
+@media (max-width: 475px) {
+  header > div:first-child {
+    padding-inline: 5px !important;
+    gap: 3px !important;
+  }
+  #locale-btn {
+    padding-inline: 6px;
+  }
+  .header-tools:has(#stock-search:focus) .project-links,
+  .header-tools:has(#stock-search:focus) #locale-btn,
+  header:has(#stock-search:focus) > div:first-child {
+    display: none;
+  }
+  #stock-search:focus {
+    width: calc(100vw - 24px);
+    background-color: #050c1b;
+  }
+  #stock-search:not(:focus) {
+    width: 32px;
+    padding: 0;
+    height: 32px;
+    color: transparent;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cbd9eb' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 6 6'/%3E%3C/svg%3E");
+    background-size: 15px;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  #stock-search:not(:focus)::placeholder {
+    color: transparent;
+  }
+  #stock-search:not(:focus) + #clear-search-btn {
+    display: none;
+  }
+}
 @media (max-width: 375px) {
+  header > div:first-child .text-xs {
+    font-size: 10px;
+    letter-spacing: normal;
+  }
+  header .live-dot {
+    display: none;
+  }
+  .project-links a:last-child span {
+    display: none;
+  }
   nav {
     max-width: 96vw;
   }

@@ -347,6 +347,7 @@ class QuoteStore:
                 stale_markets.append(mid)
             market_meta[mid] = {
                 "tier": meta["tier"] if meta else "regional",
+                "source": meta["source"] if meta else "",
                 "count": count,
                 "lastUpdated": meta["last_updated"] if meta else None,
                 "lastError": meta["last_error"] if meta else None,

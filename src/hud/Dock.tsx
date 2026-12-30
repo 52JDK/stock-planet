@@ -6,6 +6,7 @@ import { change, tint, marketAlias } from '../market/filters'
 import type { marketBreadth } from '../market/summary'
 import { marketDisplayName, messages } from '../i18n'
 import { Flyout } from './Flyout'
+import { repository } from './ProjectLinks'
 
 const layerKeys = [
   ['geoLayout', 'layout-btn'],
@@ -289,7 +290,14 @@ export function Dock({
         <b>{t.helpTitle}</b>
         <p>{t.helpP1}</p>
         <p>{t.helpP2}</p>
-        <p style={{ color: '#8195ab' }}>Three.js · Natural Earth / world-atlas 110m</p>
+        <p>{t.helpGlobe}</p>
+        <p className="text-slate-400 text-xs leading-5">
+          {t.dataSources}<br />
+          Three.js · Natural Earth / world-atlas 110m<br />
+          <a href={repository} target="_blank" rel="noopener noreferrer">github.com/52JDK/stock-planet</a>
+          {' · '}
+          <a href={repository + t.creditsPath} target="_blank" rel="noopener noreferrer">{t.credits}</a>
+        </p>
       </dialog>
     </>
   )

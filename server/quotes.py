@@ -644,10 +644,12 @@ def enrich_hk_sectors() -> int:
 
 
 def reload_snapshot() -> dict | None:
-    global snapshot
+    global snapshot, last_error
     loaded = store.load_snapshot(MARKET_ORDER, open_markets(), SOURCE, now_iso())
     with lock:
         snapshot = loaded
+        if loaded is not None and not any(m["lastError"] for m in loaded["marketMeta"].values()):
+            last_error = None
     return loaded
 
 
@@ -689,6 +691,9 @@ def select_due_markets(
     meta: dict[str, dict],
     currently_open: set[str],
     now_ts: float,
+    *,
+    bootstrap_all: bool = False,
+    max_idle: int = 2,
 ) -> tuple[list[str], list[str]]:
     """Return (urgent_markets, idle_markets) due for refresh."""
     unpopulated_major: list[str] = []
@@ -735,18 +740,18 @@ def select_due_markets(
         else:
             due_idle.append(entry)
 
-    if unpopulated_major:
-        return unpopulated_major, []
-
     due_open.sort()
     due_idle.sort()
-    urgent = [mid for _, _, mid in due_open]
-    # Populate empty non-major markets before steady-state idle refreshes, 3 at a time.
-    idle = (unpopulated_other[:3]) if unpopulated_other else [mid for _, _, mid in due_idle[:2]]
-    return urgent, idle
+    urgent = unpopulated_major + [mid for _, _, mid in due_open]
+    # A missing market must never block refreshing an existing market.
+    idle = [mid for _, _, mid in due_idle[:max(0, max_idle)]]
+    if bootstrap_all:
+        return urgent, unpopulated_other + idle
+    return urgent, unpopulated_other[:3] or idle
 
 
 def scheduler_loop() -> None:
+    global last_error
     last_hk_enrich = 0.0
     while True:
         try:
@@ -755,15 +760,14 @@ def scheduler_loop() -> None:
             now_ts = time.time()
             urgent, idle = select_due_markets(meta, currently_open, now_ts)
 
-            changed = False
+            # Failed refreshes also change metadata (lastError and staleMarkets).
+            changed = bool(urgent or idle)
             if urgent:
                 with ThreadPoolExecutor(max_workers=min(3, len(urgent))) as pool:
-                    results = list(pool.map(refresh_market, urgent))
-                changed = any(results)
+                    list(pool.map(refresh_market, urgent))
             elif idle:
                 for mid in idle:
-                    if refresh_market(mid):
-                        changed = True
+                    refresh_market(mid)
                     time.sleep(0.6)
             elif now_ts - last_hk_enrich > 21600 and meta.get("HK", {}).get("count", 0) > 0:
                 # Gently enrich HK GICS sectors during true idle windows (every 6h).
@@ -886,42 +890,17 @@ def run_export(
     if force_all:
         targets = list(MARKET_ORDER)
     else:
-        unpopulated = [mid for mid in MARKET_ORDER if (meta.get(mid, {}).get("count", 0) == 0)]
-        if bootstrap_all and unpopulated:
-            # Put major markets first, then populate every remaining empty market.
-            major_first = [m for m in unpopulated if MARKET_CONFIG[m]["tier"] == "major"]
-            others = [m for m in unpopulated if MARKET_CONFIG[m]["tier"] != "major"]
-            targets = major_first + others
-        else:
-            urgent, idle = select_due_markets(meta, currently_open, now_ts)
-            # Expand idle cap to max_idle for CI runs
-            if len(idle) < max_idle:
-                # Check additional overdue idle markets
-                extra_idle = []
-                for mid in MARKET_ORDER:
-                    if mid in urgent or mid in idle:
-                        continue
-                    cfg = MARKET_CONFIG[mid]
-                    info = meta.get(mid)
-                    count = info["count"] if info else 0
-                    if count == 0:
-                        extra_idle.append((0, mid))
-                        continue
-                    last_upd = parse_iso(info["lastUpdated"]) if info else None
-                    interval = TIER_INTERVALS[cfg["tier"]]["closed"]
-                    age = (now_ts - last_upd) if last_upd is not None else float("inf")
-                    if age >= interval:
-                        extra_idle.append((-age, mid))
-                extra_idle.sort()
-                idle = (idle + [mid for _, mid in extra_idle])[:max_idle]
-            targets = urgent + idle
+        urgent, idle = select_due_markets(
+            meta, currently_open, now_ts, bootstrap_all=bootstrap_all, max_idle=max_idle
+        )
+        targets = urgent + idle
 
     if targets:
         print(f"[quotes] export syncing {len(targets)} markets: {', '.join(targets)}", flush=True)
         with ThreadPoolExecutor(max_workers=min(4, len(targets))) as pool:
             list(pool.map(refresh_market, targets))
     else:
-        print("[quotes] export: all markets fresh in SQLite cache", flush=True)
+        print("[quotes] export: no markets due for refresh", flush=True)
 
     # Ensure CN has real headquarters coordinates & total market caps even when CN
     # was already cached from an earlier run before HQ enrichment existed.

@@ -2,11 +2,15 @@
 
 # Stock Planet
 
+<a href="https://github.com/52JDK"><img src="./public/52jdk.jpg" alt="52JDK" width="36" height="36"></a>
+
+[@52JDK](https://github.com/52JDK) · [GitHub repository](https://github.com/52JDK/stock-planet) · [Acknowledgements and data sources](#acknowledgements-and-data-sources)
+
 ![Global view](docs/globe.png)
 
 **See global markets from space and light up every stock on Earth.**
 
-An interactive 3D globe covering 36 markets and 16,600+ real stocks: full-market coverage for China A-shares, US, and Hong Kong, plus tiered idle-refreshed coverage across 33 other markets persisted in SQLite with zero mock fallback.
+Explore 36 markets on a 3D globe by headquarters region or industry. Coverage varies with source availability. SQLite restores the last successful quotes on restart.
 
 **[Live Demo (GitHub Pages)](https://52jdk.github.io/stock-planet/)** · [中文版说明](./README.md) · **English**
 
@@ -18,6 +22,7 @@ An interactive 3D globe covering 36 markets and 16,600+ real stocks: full-market
 - [Features](#features)
 - [Project structure](#project-structure)
 - [Tech stack](#tech-stack)
+- [Acknowledgements and data sources](#acknowledgements-and-data-sources)
 - [Market data](#market-data)
 - [Controls](#controls)
 - [Deployment](#deployment)
@@ -54,7 +59,7 @@ pnpm dev:all
 
 Open [http://127.0.0.1:5186/](http://127.0.0.1:5186/).
 
-- On a cold start with an empty database, the backend fetches China A-shares, US, and Hong Kong in parallel into `server/market.db` (~20 seconds), then progressively populates the remaining markets in the background while the globe updates seamlessly without resetting the camera.
+- On a cold start, the backend fetches China A-shares, US, and Hong Kong in parallel into `server/market.db`, then fills the remaining markets in batches. Timing depends on network and data availability. Failed updates retain existing quotes and show a warning with the last update time.
 - On every subsequent restart, the backend serves the persisted real snapshot from SQLite immediately — no mock stocks are generated.
 
 ### Or start them separately
@@ -75,8 +80,8 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 
 | Capability | Description |
 | --- | --- |
-| **Global real quotes** | 36 markets and 16,600+ real stocks rendered as red-up/green-down lights (switchable), with market hover previews |
-| **Full major markets + idle sync** | Full coverage for CN, US, and HK; tiered open/idle refresh schedule for all 36 markets persisted in SQLite |
+| **Global quotes** | 36 markets with switchable colours. Dot size reflects converted market cap and brightness reflects the magnitude of price changes |
+| **Tiered sync** | CN, US and HK load first. The other 33 markets populate SQLite in batches |
 | **Market navigation** | “市场定位” jumps to all 36 markets; the overview card shows session status, average change, breadth, top movers, and last update time |
 | **Stock detail** | Search by market, alias, sector, name, or code (press `/`), or click a label/beam on the globe |
 | **Three cameras** | Rotating space view, satellite nadir view, and horizon arc view; selecting a stock points straight down at it |
@@ -129,6 +134,22 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 | Build & hosting | Vite, Vitest, pnpm, GitHub Pages + GitHub Actions |
 | Map data | Natural Earth / world-atlas 110m coastlines (original licences preserved) |
 
+## Acknowledgements and data sources
+
+Thanks to the maintainers and contributors of the following projects. See [server/quotes.py](./server/quotes.py) for data adapters and [package.json](./package.json) for frontend dependencies.
+
+| Purpose | Projects and sources |
+| --- | --- |
+| Quotes and company data | [AKShare](https://github.com/akfamily/akshare) retrieves A-share and Hong Kong quotes from [Sina Finance](https://finance.sina.com.cn/). [Requests](https://github.com/psf/requests) queries Sina's regional listings for A-share locations and market caps |
+| International and fallback quotes | [yfinance](https://github.com/ranaroussi/yfinance) retrieves prices, sectors, market caps and volumes from [Yahoo Finance](https://finance.yahoo.com/). It also backs up the A-share and Hong Kong feeds |
+| Trading sessions | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) supplies session times for market status and post-close refreshes |
+| Globe and coastlines | [Three.js](https://github.com/mrdoob/three.js) renders the WebGL globe. [Natural Earth](https://www.naturalearthdata.com/) and [world-atlas](https://github.com/topojson/world-atlas) provide the [110m land outlines](./src/engine/land-110m.json) |
+| Interface and tools | [React](https://github.com/facebook/react), [Zustand](https://github.com/pmndrs/zustand), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [TypeScript](https://github.com/microsoft/TypeScript), [Vite](https://github.com/vitejs/vite) and [Vitest](https://github.com/vitest-dev/vitest) |
+
+[TradingView's data coverage page](https://www.tradingview.com/data-coverage/) inspired the rotation and drag interactions described in the [design notes](./docs/globe-interaction.md). TradingView supplies no quotes to this project.
+
+The project maintains its own [location mappings and reference exchange rates](./server/geo_hq.py). When headquarters data is missing, the globe approximates locations by region, industry or market. Currency conversions use fixed reference rates. See [NOTICE.md](./NOTICE.md) and the [retained license texts](./public/NOTICE.txt).
+
 ## Market data
 
 > **This project's MIT License covers only its own source code, not market data.** AKShare and yfinance are open-source software adapters; the underlying quotes come from public websites (Sina, Yahoo Finance, etc.) and are not open-licensed datasets.
@@ -141,7 +162,7 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 | **Session calendars** | 32 exchange calendars | `exchange_calendars` | Live open/closed status | Drives refresh scheduling & overview badges |
 
 - All fetched quotes, GICS sectors, and timestamps persist in `server/market.db` (git-ignored).
-- A-share and HK turnover from AKShare Sina is reported directly; other markets estimate turnover from volume × latest price and display local currency units. Free feeds do not include institutional net flow.
+- The Sina feed uses reported turnover when available. Hong Kong quotes with missing turnover and all Yahoo Finance quotes (including A-share and HK fallbacks) use volume × latest price as an estimate. Free feeds do not include institutional net flow.
 - The Philippines is not included because Yahoo has no local listings for it.
 - Quotes may be delayed, missing, or rate-limited; AKShare data is for academic research and Yahoo quotes are for personal use. **This project suits personal research and prototyping, not live trading or commercial redistribution.** For production, replace it with a licensed provider with an SLA.
 
@@ -178,8 +199,8 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 1. Set **Settings → Pages → Source** to **GitHub Actions**.
 2. On every push to `main` and every 30 minutes via `schedule`:
    - Runs `pnpm typecheck`, `pnpm test`, and `pnpm build` with `VITE_SNAPSHOT_URL=./snapshot.json`;
-   - Restores and persists `server/market.db` via `actions/cache`;
-   - Runs `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4` to incrementally refresh due open and idle markets;
+   - Runs `python -m unittest discover -s server` before restoring and persisting `server/market.db` via `actions/cache`.
+   - Runs `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4`. Each cycle covers due open markets, post-close updates, missing markets and up to four idle markets. Failed requests have a two-minute retry delay.
    - Deploys `dist/` with `actions/deploy-pages` without bloating git history.
 3. You can also trigger a manual update anytime from **Actions → Deploy Stock Planet to GitHub Pages → Run workflow** (with optional `force_all`).
 
@@ -209,6 +230,7 @@ Watchlist and motion preferences live in browser storage (separate for the file 
 ```bash
 pnpm typecheck   # Strict TypeScript check
 pnpm test        # Vitest: live sync, search, cameras, colours, prototype integrity
+python -m unittest discover -s server  # Offline tests for scheduling, failure recovery and exports
 pnpm format      # Prettier over src/, tests/, and the entry files
 pnpm preview     # Preview the dist/ build
 ```

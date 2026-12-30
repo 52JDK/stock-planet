@@ -140,6 +140,13 @@ const DEFAULT_WATCH_KEYS = new Set([
   'HK-0700.HK',
 ])
 
+export function toggleWatchKey(saved: Set<string> | null, key: string) {
+  const keys = new Set(saved ?? DEFAULT_WATCH_KEYS)
+  if (keys.has(key)) keys.delete(key)
+  else keys.add(key)
+  return keys
+}
+
 interface MarketSpec {
   id: string
   name: string

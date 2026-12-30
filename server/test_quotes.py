@@ -1,0 +1,67 @@
+"""Offline regression tests for the HTTP scheduler and Pages export."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+# Importing the relay initializes its store. Never touch the developer's database.
+with tempfile.TemporaryDirectory() as folder, patch.dict(
+    os.environ, QUOTE_DB_PATH=str(Path(folder) / "init.db")
+):
+    import quotes
+
+
+class QuoteTests(unittest.TestCase):
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.output = folder / "snapshot.json"
+        self.store = quotes.QuoteStore(folder / "test.db")
+        self.enterContext(patch.multiple(
+            quotes, store=self.store, snapshot=None, last_error=None, last_attempt=None,
+            MARKET_ORDER=["US", "VN", "JP"], open_markets=lambda: ["US"],
+            last_close_timestamp=lambda mid: None,
+        ))
+        self.row = {"code": "TEST", "price": 12, "pct": 1}
+        self.store.save_market_quotes("US", "major", [self.row], "yfinance", "2025-01-01T00:00:00Z")
+
+    def test_bootstrap_keeps_due_markets_and_respects_retry_backoff(self):
+        def fetch(mid):
+            if mid == "VN":
+                raise TimeoutError("timeout")
+            return [self.row], "yfinance"
+
+        with patch.object(quotes, "fetch_market", side_effect=fetch) as mock:
+            snap = quotes.run_export(self.output, bootstrap_all=True)
+            self.assertCountEqual([c.args[0] for c in mock.call_args_list], ["US", "VN", "JP"])
+            self.assertEqual(snap["populatedMarkets"], 2)
+            self.assertEqual(snap["marketMeta"]["VN"]["lastError"], "timeout")
+            mock.reset_mock()
+            quotes.run_export(self.output, bootstrap_all=True)
+            mock.assert_not_called()
+
+    def test_failed_cycle_publishes_stale_state_and_preserves_source(self):
+        quotes.reload_snapshot()
+        with patch.object(quotes, "fetch_market", side_effect=TimeoutError("timeout")), \
+             patch.object(quotes.time, "sleep", side_effect=SystemExit), self.assertRaises(SystemExit):
+            quotes.scheduler_loop()
+        self.assertEqual(quotes.snapshot["staleMarkets"], ["US"])
+        self.assertEqual(quotes.snapshot["marketMeta"]["US"]["source"], "yfinance")
+        self.assertEqual(quotes.snapshot["markets"]["US"][0]["price"], 12)
+        with patch.object(quotes, "fetch_market", return_value=([self.row], "fresh")):
+            quotes.refresh_market("US")
+        self.assertEqual(quotes.reload_snapshot()["staleMarkets"], [])
+        self.assertIsNone(quotes.last_error)
+
+    def test_idle_cap_and_post_close_priority(self):
+        meta = {mid: {"count": 1, "lastUpdated": "2025-01-01T00:00:00Z", "lastAttempt": None}
+                for mid in quotes.MARKET_ORDER}
+        now = quotes.parse_iso("2025-01-03T00:00:00Z")
+        with patch.object(quotes, "last_close_timestamp", side_effect=lambda mid: now - 121 if mid == "JP" else None):
+            self.assertEqual(quotes.select_due_markets(meta, set(), now, max_idle=0), (["JP"], []))
+            self.assertEqual(quotes.select_due_markets(meta, set(), now, max_idle=1), (["JP"], ["US"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

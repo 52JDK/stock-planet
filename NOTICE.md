@@ -15,6 +15,8 @@ the project license.
   Its data is provided for academic research; see the AKShare README and data-source terms.
 - **exchange_calendars** — Apache License 2.0. Copyright (c) gerrymanoim/exchange_calendars contributors.
   Trade calendars only; not a market-data feed.
+- **[Requests](https://github.com/psf/requests)** — Apache License 2.0.
+  HTTP client used for Sina regional listings.
 
 ## Build and development dependencies
 
@@ -35,10 +37,16 @@ the project license.
   See [NOTICE](./public/NOTICE.txt) for the retained notices for Three.js,
   world-atlas and Tailwind CSS.
 
+## Project identity
+
+The [52JDK profile image](./public/52jdk.jpg) comes from the
+[repository owner's GitHub avatar](https://avatars.githubusercontent.com/u/59632331?v=4&s=96).
+It identifies the maintainer and is separate from the source code license.
+
 ## Market data
 
 AKShare and yfinance are open-source *software*, but the market data and
 websites they access are **not** open data. They may be delayed, incomplete, or
 subject to source-site terms and personal-use restrictions. See the
-"行情数据声明" section in [README.md](./README.md). Do not redistribute a
+[data source credits](./README.en.md#acknowledgements-and-data-sources). Do not redistribute a
 snapshot of market data as if it were covered by this project's MIT License.

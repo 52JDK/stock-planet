@@ -1,3 +1,4 @@
+import { messages, type Locale } from '../i18n'
 import { syncUniverseFromSnapshot } from './universe'
 
 export interface LiveQuote {
@@ -17,6 +18,7 @@ export interface LiveQuote {
 }
 
 export interface MarketMetaEntry {
+  source?: string
   tier: 'major' | 'developed' | 'regional'
   count: number
   lastUpdated: string | null
@@ -36,6 +38,7 @@ export interface LiveSnapshot {
 }
 
 export interface FeedState {
+  marketMeta?: Record<string, MarketMetaEntry>
   status: 'loading' | 'live' | 'offline'
   source?: string
   asOf?: string
@@ -45,6 +48,13 @@ export interface FeedState {
   totalMarkets?: number
   total?: number
   error?: string
+}
+
+export function turnoverLabel(source?: string, locale: Locale = 'zh') {
+  const t = messages[locale]
+  if (source?.startsWith('yfinance')) return t.turnoverEst
+  if (source?.includes('新浪港股')) return t.turnoverMixed
+  return t.turnover
 }
 
 export const quoteApiBase = (

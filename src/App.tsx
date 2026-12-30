@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { createPlanet, type Planet } from './engine/planet'
-import { createEmptyUniverse } from './market/universe'
+import { createEmptyUniverse, toggleWatchKey } from './market/universe'
+import { ProjectLinks } from './hud/ProjectLinks'
 import {
   applyLiveSnapshot,
   quoteApiBase,
@@ -149,6 +150,7 @@ export default function App() {
         setFeed({
           status: 'live',
           source: snapshot.source,
+          marketMeta: snapshot.marketMeta,
           asOf: snapshot.asOf,
           stale: snapshot.staleMarkets,
           open: snapshot.openMarkets || [],
@@ -193,14 +195,14 @@ export default function App() {
   function toggleWatch() {
     const stock = state.selected
     if (!stock) return
-    stock.isWatch = !stock.isWatch
+    const keys = toggleWatchKey(watchKeys.current, stock.key)
+    watchKeys.current = keys
+    stock.isWatch = keys.has(stock.key)
     if (!stock.isWatch && watched.length === 1 && state.spotlight === 'watchlist') {
       store.setState({ spotlight: 'all' })
     }
-    const keys = data.stocks.filter((s) => s.isWatch).map((s) => s.key)
-    watchKeys.current = new Set(keys)
     try {
-      localStorage.setItem(watchKey, JSON.stringify(keys))
+      localStorage.setItem(watchKey, JSON.stringify([...keys]))
       setWatchMode('local')
       notify(stock.isWatch ? t.toastAddedWatch : t.toastRemovedWatch)
     } catch {
@@ -254,15 +256,16 @@ export default function App() {
     feed.populatedMarkets !== undefined &&
     feed.totalMarkets !== undefined &&
     feed.populatedMarkets < feed.totalMarkets
-  const badge = syncing
+  const warning = live && (feed.error ? t.retrying : feed.stale?.length ? t.delayed(feed.stale.length) : '')
+  const badge = warning || (syncing
     ? t.badgeSyncing(feed.populatedMarkets!, feed.totalMarkets!)
     : live
       ? t.badgeLive
       : feed.status === 'loading'
         ? t.badgeLoading
-        : t.badgeOffline
+        : t.badgeOffline)
   const badgeTitle = live
-    ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleTimeString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.error ? ` · ${t.retrying}` : ''}`
+    ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.stale?.length ? ` · ${t.staleHint} · ${feed.stale.join(', ')}` : ''}${feed.error ? ` · ${t.retrying}` : ''}`
     : feed.error || t.badgeOfflineHint
 
   return (
@@ -286,11 +289,13 @@ export default function App() {
       </div>
       <header className="hud-chrome fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="hud-glass rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto">
-          <span className="w-2 h-2 rounded-full bg-rose-400 live-dot"></span>
+          <span
+            className={`w-2 h-2 rounded-full live-dot ${warning || !live ? 'bg-amber-400' : 'bg-rose-400'}`}
+          />
           <span className="text-xs font-semibold tracking-wider text-white">{t.brand}</span>
           <span
             title={badgeTitle}
-            className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/60"
+            className={`text-[9px] px-1.5 py-0.5 rounded-full bg-slate-800/80 border border-slate-700/60 ${warning ? 'text-amber-300' : 'text-slate-300'}`}
           >
             {badge}
           </span>
@@ -330,7 +335,8 @@ export default function App() {
             onSelect={(s) => engine.current?.nav.go(s)}
           />
         </nav>
-        <div className="flex items-center gap-1.5 pointer-events-auto">
+        <div className="header-tools flex items-center gap-1.5 pointer-events-auto">
+          <ProjectLinks locale={state.locale} />
           <button
             type="button"
             id="locale-btn"

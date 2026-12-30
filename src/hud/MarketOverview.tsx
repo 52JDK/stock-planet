@@ -31,7 +31,7 @@ export function MarketOverview({
     { label: t.laggard, stock: laggard },
   ]
   const updatedLabel = market.lastUpdated
-    ? new Date(market.lastUpdated).toLocaleTimeString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    ? new Date(market.lastUpdated).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
         hour12: false,
       })
     : null
@@ -73,7 +73,7 @@ export function MarketOverview({
       </div>
       {market.count === 0 ? (
         <p className="inspector-meta">
-          {feed?.status === 'offline' ? t.marketOffline : t.marketSyncing}
+          {feed?.marketMeta?.[market.id]?.lastError ? t.marketFailed : feed?.status === 'offline' ? t.marketOffline : t.marketSyncing}
         </p>
       ) : (
         <>
@@ -119,9 +119,9 @@ export function MarketOverview({
           </ul>
           {feed?.status === 'live' && (
             <p className="market-source">
-              {feed.source}
+              {feed.marketMeta?.[market.id]?.source || feed.source}
               {updatedLabel ? ` · ${t.updatedAt(updatedLabel)}` : ''}
-              {feed.stale?.includes(market.id) ? ` · ${t.staleHint}` : ''}
+              {feed.error || feed.stale?.includes(market.id) ? ` · ${t.staleHint}` : ''}
             </p>
           )}
         </>

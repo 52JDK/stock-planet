@@ -1,5 +1,5 @@
 import type { Market, Stock } from '../market/types'
-import type { FeedState } from '../market/live'
+import { turnoverLabel, type FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
@@ -74,6 +74,13 @@ export function Inspector({
             {s.hq ? ` · ${s.hq}` : ''}
             {s.sector ? ` · ${s.sector}` : ''}
           </p>
+          {(feed?.error || feed?.stale?.includes(s.m.id)) && (
+            <p className="text-xs text-amber-300">
+              {t.staleHint}
+              {s.m.lastUpdated &&
+                ` · ${new Date(s.m.lastUpdated).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}`}
+            </p>
+          )}
           <dl className="inspector-quote" aria-label={t.inspectorSnapshot}>
             <div>
               <dt>
@@ -94,7 +101,7 @@ export function Inspector({
               <dd>{s.missing ? '--' : formatCap(s.marketCap, s.currency || s.m.currency, locale)}</dd>
             </div>
             <div>
-              <dt>{s.m.id === 'CN' || s.m.id === 'HK' ? t.turnover : t.turnoverEst}</dt>
+              <dt>{turnoverLabel(feed?.marketMeta?.[s.m.id]?.source, locale)}</dt>
               <dd>
                 {s.missing
                   ? '--'
