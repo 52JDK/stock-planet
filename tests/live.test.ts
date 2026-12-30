@@ -88,4 +88,23 @@ describe('真实行情快照入库与动态宇宙构建', () => {
     expect(data.markets.find((m) => m.id === 'JP')?.count).toBe(jpQuotes.length)
     expect(data.stocks.find((s) => s.key === 'US-NVDA')?.isWatch).toBe(true)
   })
+
+  it('存在真实市场主指数时，市场涨跌幅直接使用真实指数而非个股算术平均', () => {
+    const data = createEmptyUniverse()
+    const snapshot = createTestSnapshot()
+    snapshot.indices = {
+      CN: {
+        symbol: '000001.SS',
+        nameZh: '上证指数',
+        nameEn: 'SSE Composite',
+        value: 3583.57,
+        pct: 0.59,
+      },
+    }
+    applyLiveSnapshot(data, snapshot, null)
+    const cn = data.markets.find((m) => m.id === 'CN')!
+    expect(cn.index?.nameZh).toBe('上证指数')
+    expect(cn.index?.value).toBe(3583.57)
+    expect(cn.pct).toBe(0.59)
+  })
 })

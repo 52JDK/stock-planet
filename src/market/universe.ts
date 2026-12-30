@@ -385,6 +385,8 @@ export function syncUniverseFromSnapshot(
       }
       market.count = market.stocks.length
       market.open = openSet.has(market.id)
+      market.index = snapshot.indices?.[market.id]
+      if (market.index) market.pct = market.index.pct
       market.lastUpdated = snapshot.marketMeta?.[market.id]?.lastUpdated ?? snapshot.asOf
       total += market.stocks.length
     }
@@ -491,6 +493,8 @@ export function syncUniverseFromSnapshot(
 
     market.count = market.stocks.length
     market.open = openSet.has(market.id)
+    market.index = snapshot.indices?.[market.id]
+    if (market.index) market.pct = market.index.pct
     market.lastUpdated = snapshot.marketMeta?.[market.id]?.lastUpdated ?? snapshot.asOf
   }
 

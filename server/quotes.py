@@ -171,6 +171,44 @@ SUBUNIT_CURRENCY = {
 
 BDR_RE = re.compile(r"(34|35|39)\.SA$")
 
+BENCHMARK_INDICES: dict[str, tuple[str, str, str]] = {
+    "CN": ("000001.SS", "上证指数", "SSE Composite"),
+    "US": ("^GSPC", "标普 500", "S&P 500"),
+    "HK": ("^HSI", "恒生指数", "Hang Seng"),
+    "JP": ("^N225", "日经 225", "Nikkei 225"),
+    "KR": ("^KS11", "韩国综合", "KOSPI"),
+    "TW": ("^TWII", "台湾加权", "TAIEX"),
+    "GB": ("^FTSE", "富时 100", "FTSE 100"),
+    "EU": ("^STOXX50E", "欧洲斯托克 50", "EURO STOXX 50"),
+    "DE": ("^GDAXI", "德国 DAX", "DAX"),
+    "CH": ("^SSMI", "瑞士 SMI", "SMI"),
+    "ME": ("^TASI.SR", "沙特 TASI", "Tadawul"),
+    "IN": ("^NSEI", "印度 Nifty 50", "Nifty 50"),
+    "SG": ("^STI", "海峡时报", "STI"),
+    "AU": ("^AXJO", "澳洲 ASX 200", "ASX 200"),
+    "CA": ("^GSPTSE", "加拿大 TSX", "S&P/TSX"),
+    "BR": ("^BVSP", "巴西 IBOV", "Bovespa"),
+    "IT": ("FTSEMIB.MI", "意大利富时 MIB", "FTSE MIB"),
+    "SE": ("^OMX", "瑞典 OMX 30", "OMX 30"),
+    "NO": ("OSEAX.OL", "挪威全指", "OSEAX"),
+    "DK": ("^OMXC25", "丹麦 C25", "OMXC25"),
+    "FI": ("^OMXH25", "芬兰 H25", "OMXH25"),
+    "PL": ("WIG20.WA", "波兰 WIG20", "WIG20"),
+    "AT": ("^ATX", "奥地利 ATX", "ATX"),
+    "GR": ("GD.AT", "希腊综合", "ATHEX"),
+    "TR": ("XU100.IS", "土耳其 BIST 100", "BIST 100"),
+    "EG": ("^CASE30", "埃及 EGX 30", "EGX 30"),
+    "IL": ("^TA125.TA", "以色列 TA-125", "TA-125"),
+    "MX": ("^MXX", "墨西哥 IPC", "IPC"),
+    "AR": ("ARGT", "阿根廷 MSCI", "MSCI Argentina"),
+    "CL": ("ECH", "智利 MSCI", "MSCI Chile"),
+    "NZ": ("^NZ50", "新西兰 NZX 50", "NZX 50"),
+    "MY": ("^KLSE", "马来 KLCI", "KLCI"),
+    "ID": ("^JKSE", "印尼雅加达综合", "JKSE"),
+    "TH": ("^SET.BK", "泰国 SET", "SET"),
+    "VN": ("^VNINDEX.VN", "越南 VN-Index", "VN-Index"),
+}
+
 store = QuoteStore(DB_PATH)
 snapshot: dict | None = None
 syncing_markets: set[str] = set()
@@ -628,6 +666,130 @@ def enrich_cn_hq_and_mktcap() -> int:
     return store.enrich_hq_and_cap("CN", merged)
 
 
+def _fetch_sina_sse_index() -> dict | None:
+    """Fetch real-time Shanghai Composite Index (sh000001) directly from Sina."""
+    try:
+        resp = requests.get(
+            "https://hq.sinajs.cn/list=sh000001",
+            headers={"Referer": "https://finance.sina.com.cn", "User-Agent": "Mozilla/5.0"},
+            timeout=8,
+        )
+        if resp.status_code != 200 or '"' not in resp.text:
+            return None
+        parts = resp.text.split('"')[1].split(",")
+        if len(parts) < 4:
+            return None
+        prev_close = float(parts[2])
+        price = float(parts[3])
+        if not finite(price) or not finite(prev_close) or price <= 0 or prev_close <= 0:
+            return None
+        pct = (price / prev_close - 1.0) * 100.0
+        return {
+            "market_id": "CN",
+            "symbol": "000001.SS",
+            "name_zh": "上证指数",
+            "name_en": "SSE Composite",
+            "value": round(price, 2),
+            "pct": round(pct, 2),
+        }
+    except Exception:
+        return None
+
+
+def _fetch_single_index_info(market_id: str, symbol: str, name_zh: str, name_en: str) -> dict | None:
+    try:
+        info = yf.Ticker(symbol).info or {}
+        price = info.get("regularMarketPrice")
+        pct = info.get("regularMarketChangePercent")
+        prev = info.get("regularMarketPreviousClose") or info.get("previousClose")
+        if not finite(price) or float(price) <= 0:
+            return None
+        price_val = float(price)
+        if finite(pct):
+            pct_val = float(pct)
+        elif finite(prev) and float(prev) > 0:
+            pct_val = (price_val / float(prev) - 1.0) * 100.0
+        else:
+            return None
+        return {
+            "market_id": market_id,
+            "symbol": symbol,
+            "name_zh": name_zh,
+            "name_en": name_en,
+            "value": round(price_val, 2),
+            "pct": round(pct_val, 2),
+        }
+    except Exception:
+        return None
+
+
+def refresh_indices() -> int:
+    """Fetch real benchmark market indices for all markets and persist to SQLite."""
+    rows: list[dict] = []
+    found_markets: set[str] = set()
+
+    cn_sina = _fetch_sina_sse_index()
+    if cn_sina:
+        rows.append(cn_sina)
+        found_markets.add("CN")
+
+    yf_items = [(m, *spec) for m, spec in BENCHMARK_INDICES.items() if m not in found_markets]
+    tickers = [item[1] for item in yf_items]
+    missing_for_info: list[tuple[str, str, str, str]] = []
+
+    if tickers:
+        try:
+            df = yf.download(
+                tickers,
+                period="5d",
+                interval="1d",
+                group_by="ticker",
+                progress=False,
+                auto_adjust=False,
+                threads=True,
+                timeout=20,
+            )
+        except Exception:
+            df = None
+
+        for market_id, symbol, name_zh, name_en in yf_items:
+            val = prev = None
+            try:
+                if df is not None and not df.empty:
+                    series = (df["Close"] if len(tickers) == 1 else df[symbol]["Close"]).dropna()
+                    if len(series) >= 2:
+                        val = float(series.iloc[-1])
+                        prev = float(series.iloc[-2])
+            except (KeyError, IndexError, TypeError, ValueError):
+                val = prev = None
+            if val is not None and prev is not None and finite(val) and finite(prev) and val > 0 and prev > 0:
+                rows.append(
+                    {
+                        "market_id": market_id,
+                        "symbol": symbol,
+                        "name_zh": name_zh,
+                        "name_en": name_en,
+                        "value": round(val, 2),
+                        "pct": round((val / prev - 1.0) * 100.0, 2),
+                    }
+                )
+                found_markets.add(market_id)
+            else:
+                missing_for_info.append((market_id, symbol, name_zh, name_en))
+
+    if missing_for_info:
+        with ThreadPoolExecutor(max_workers=min(5, len(missing_for_info))) as pool:
+            for res in pool.map(lambda args: _fetch_single_index_info(*args), missing_for_info):
+                if res:
+                    rows.append(res)
+
+    if not rows:
+        return 0
+    saved = store.save_indices(rows, now_iso())
+    print(f"[quotes] benchmark indices updated: {saved}/{len(BENCHMARK_INDICES)} markets", flush=True)
+    return saved
+
+
 def enrich_hk_sectors() -> int:
     """Populate real GICS sectors for HK quotes already stored from AKShare."""
     cfg = MARKET_CONFIG["HK"]
@@ -753,6 +915,7 @@ def select_due_markets(
 def scheduler_loop() -> None:
     global last_error
     last_hk_enrich = 0.0
+    last_index_refresh = 0.0
     while True:
         try:
             meta = store.get_market_meta()
@@ -762,6 +925,13 @@ def scheduler_loop() -> None:
 
             # Failed refreshes also change metadata (lastError and staleMarkets).
             changed = bool(urgent or idle)
+            if now_ts - last_index_refresh >= 300:
+                try:
+                    if refresh_indices() > 0:
+                        changed = True
+                except Exception as err:  # noqa: BLE001
+                    print(f"[quotes] benchmark indices refresh skipped: {err}", flush=True)
+                last_index_refresh = now_ts
             if urgent:
                 with ThreadPoolExecutor(max_workers=min(3, len(urgent))) as pool:
                     list(pool.map(refresh_market, urgent))
@@ -901,6 +1071,11 @@ def run_export(
             list(pool.map(refresh_market, targets))
     else:
         print("[quotes] export: no markets due for refresh", flush=True)
+
+    try:
+        refresh_indices()
+    except Exception as err:  # noqa: BLE001
+        print(f"[quotes] benchmark indices refresh skipped: {err}", flush=True)
 
     # Ensure CN has real headquarters coordinates & total market caps even when CN
     # was already cached from an earlier run before HQ enrichment existed.

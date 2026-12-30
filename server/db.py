@@ -71,6 +71,16 @@ class QuoteStore:
 
                 CREATE INDEX IF NOT EXISTS idx_quotes_market_rank
                     ON quotes (market_id, rank, code);
+
+                CREATE TABLE IF NOT EXISTS market_indices (
+                    market_id TEXT PRIMARY KEY,
+                    symbol TEXT NOT NULL,
+                    name_zh TEXT NOT NULL,
+                    name_en TEXT NOT NULL,
+                    value REAL NOT NULL,
+                    pct REAL NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             # Seamless schema migration for cached DBs created before HQ columns existed.
@@ -238,6 +248,39 @@ class QuoteStore:
                 updated += cur.rowcount
         return updated
 
+    def save_indices(self, rows: list[dict], updated_at: str) -> int:
+        if not rows:
+            return 0
+        prepared = [
+            (
+                row["market_id"],
+                row["symbol"],
+                row["name_zh"],
+                row["name_en"],
+                float(row["value"]),
+                float(row["pct"]),
+                updated_at,
+            )
+            for row in rows
+        ]
+        with self._lock, self._connect() as conn:
+            conn.executemany(
+                """
+                INSERT INTO market_indices (
+                    market_id, symbol, name_zh, name_en, value, pct, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(market_id) DO UPDATE SET
+                    symbol = excluded.symbol,
+                    name_zh = excluded.name_zh,
+                    name_en = excluded.name_en,
+                    value = excluded.value,
+                    pct = excluded.pct,
+                    updated_at = excluded.updated_at
+                """,
+                prepared,
+            )
+        return len(prepared)
+
     def count_missing_hq(self, market_id: str) -> int:
         with self._lock, self._connect() as conn:
             row = conn.execute(
@@ -285,6 +328,7 @@ class QuoteStore:
     ) -> dict | None:
         with self._lock, self._connect() as conn:
             meta_rows = conn.execute("SELECT * FROM market_meta").fetchall()
+            index_rows = conn.execute("SELECT * FROM market_indices").fetchall()
             quote_rows = conn.execute(
                 """
                 SELECT market_id, code, name, price, pct, turnover,
@@ -361,6 +405,18 @@ class QuoteStore:
                     hasher.update(item["code"].encode("utf-8"))
                     hasher.update(b",")
 
+        indices = {
+            row["market_id"]: {
+                "symbol": row["symbol"],
+                "nameZh": row["name_zh"],
+                "nameEn": row["name_en"],
+                "value": round(float(row["value"]), 2),
+                "pct": round(float(row["pct"]), 2),
+                "updatedAt": row["updated_at"],
+            }
+            for row in index_rows
+        }
+
         return {
             "source": source,
             "asOf": latest_updated or as_of_fallback,
@@ -370,5 +426,6 @@ class QuoteStore:
             "staleMarkets": stale_markets,
             "openMarkets": open_markets,
             "marketMeta": market_meta,
+            "indices": indices,
             "markets": markets,
         }

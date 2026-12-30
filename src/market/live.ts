@@ -1,4 +1,5 @@
 import { messages, type Locale } from '../i18n'
+import type { MarketIndex } from './types'
 import { syncUniverseFromSnapshot } from './universe'
 
 export interface LiveQuote {
@@ -34,6 +35,7 @@ export interface LiveSnapshot {
   staleMarkets: string[]
   openMarkets?: string[]
   marketMeta?: Record<string, MarketMetaEntry>
+  indices?: Record<string, MarketIndex>
   markets: Record<string, LiveQuote[]>
 }
 

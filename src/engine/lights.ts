@@ -156,9 +156,13 @@ export function createLights(
     const neutral = new THREE.Color(quoteColor(0, state.cnColors))
     const direction = (v: number) => (v === 0 ? neutral : v > 0 ? pos : neg)
     for (const m of markets) {
-      const quoted = m.stocks.filter((s) => !s.missing)
-      const sample = quoted.length ? quoted : m.stocks
-      m.pct = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
+      if (m.index) {
+        m.pct = m.index.pct
+      } else {
+        const quoted = m.stocks.filter((s) => !s.missing)
+        const sample = quoted.length ? quoted : m.stocks
+        m.pct = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
+      }
       m.show = m.stocks.some((s) => matchesSpotlight(s, state))
     }
     for (const s of ALL_STOCKS) {

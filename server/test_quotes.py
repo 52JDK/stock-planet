@@ -22,6 +22,7 @@ class QuoteTests(unittest.TestCase):
             quotes, store=self.store, snapshot=None, last_error=None, last_attempt=None,
             MARKET_ORDER=["US", "VN", "JP"], open_markets=lambda: ["US"],
             last_close_timestamp=lambda mid: None,
+            refresh_indices=lambda: 0,
         ))
         self.row = {"code": "TEST", "price": 12, "pct": 1}
         self.store.save_market_quotes("US", "major", [self.row], "yfinance", "2025-01-01T00:00:00Z")
@@ -61,6 +62,16 @@ class QuoteTests(unittest.TestCase):
         with patch.object(quotes, "last_close_timestamp", side_effect=lambda mid: now - 121 if mid == "JP" else None):
             self.assertEqual(quotes.select_due_markets(meta, set(), now, max_idle=0), (["JP"], []))
             self.assertEqual(quotes.select_due_markets(meta, set(), now, max_idle=1), (["JP"], ["US"]))
+
+    def test_benchmark_indices_persist_in_snapshot(self):
+        saved = self.store.save_indices(
+            [{"market_id": "CN", "symbol": "000001.SS", "name_zh": "上证指数", "name_en": "SSE Composite", "value": 3583.57, "pct": 0.59}],
+            "2026-12-30T07:00:00Z",
+        )
+        self.assertEqual(saved, 1)
+        snap = quotes.reload_snapshot()
+        self.assertEqual(snap["indices"]["CN"]["value"], 3583.57)
+        self.assertEqual(snap["indices"]["CN"]["pct"], 0.59)
 
 
 if __name__ == "__main__":

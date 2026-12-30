@@ -1,5 +1,13 @@
 import type { Vector3 } from 'three'
 export type Spotlight = 'all' | 'leader' | 'inflow' | 'surge' | 'watchlist'
+export interface MarketIndex {
+  symbol: string
+  nameZh: string
+  nameEn: string
+  value: number
+  pct: number
+  updatedAt?: string
+}
 export interface Market {
   id: string
   name: string
@@ -17,6 +25,7 @@ export interface Market {
   geoHubs: { name: string; pos: Vector3 }[]
   stocks: Stock[]
   pct: number
+  index?: MarketIndex
   show: boolean
   open?: boolean
   lastUpdated?: string | null

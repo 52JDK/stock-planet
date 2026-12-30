@@ -83,7 +83,11 @@ export function MarketOverview({
               {market.open ? t.marketOpen : t.marketClosed}
             </p>
             <dl>
-              <dt>{t.avgChange}</dt>
+              <dt>
+                {market.index
+                  ? `${locale === 'en' ? market.index.nameEn : market.index.nameZh} ${market.index.value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : t.avgChange}
+              </dt>
               <dd style={{ color: market.pct === 0 ? undefined : tint(market.pct) }}>
                 {market.pct === 0 ? '0.00%' : change(market.pct)}
               </dd>
