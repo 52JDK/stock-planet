@@ -6,9 +6,9 @@
 
 **从太空看全球市场，在地球上点亮每一只股票。**
 
-36 个全球市场、6,053 只股票的交互式 3D 地球：拉远看 16 个主要市场的涨跌轮动，拉近看行业聚落和个股灯光。
+36 个全球市场、16,600+ 只真实股票的交互式 3D 地球：A 股、美股、港股全市场覆盖，其余市场按开闭市与闲时策略自动入库刷新；无模拟行情占位，重启从本地 SQLite 秒级加载。
 
-**中文版** · [English](./README.en.md)
+**[在线体验（GitHub Pages）](https://52jdk.github.io/stock-planet/)** · **中文版** · [English](./README.en.md)
 
 </div>
 
@@ -42,7 +42,7 @@ cd stock-planet
 # 前端依赖
 pnpm install --frozen-lockfile
 
-# Python 行情依赖（AKShare 与 yfinance）
+# Python 行情依赖（AKShare、yfinance 与 exchange_calendars）
 python -m pip install -r server/requirements.txt
 ```
 
@@ -52,12 +52,15 @@ python -m pip install -r server/requirements.txt
 pnpm dev:all
 ```
 
-打开 [http://127.0.0.1:5186/](http://127.0.0.1:5186/)。行情服务第一次拉取约需 20–30 秒，期间页面显示「模拟行情」，就绪后变为「全球行情」。
+打开 [http://127.0.0.1:5186/](http://127.0.0.1:5186/)。
+
+- 首次空库启动时，后端会优先并行拉取 A 股、美股、港股写入 `server/market.db`（约 20 秒），页面顶部依次显示「行情加载中」→「同步中 X/36」→「全球行情」，其余市场在后台温和补齐，地球灯光动态增量点亮、不重置相机视角。
+- 之后每次重启都会直接从本地 `server/market.db` 秒级加载上一份真实快照，不包含模拟行情。
 
 ### 或分开启动
 
 ```powershell
-# 终端 1：行情中转服务（默认 http://127.0.0.1:8788）
+# 终端 1：SQLite 行情服务（默认 http://127.0.0.1:8788）
 pnpm api
 
 # 终端 2：前端
@@ -66,19 +69,20 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ### 离线查看原版
 
-直接双击根目录的 [股票星球.html](./股票星球.html) 即可离线查看内嵌资源的原版页面。工程版的构建和格式化均不写入该文件，并有完整性测试保护。
+直接双击根目录的 [股票星球.html](./股票星球.html) 即可离线查看内嵌资源的原版静态演示页。工程版的构建和格式化均不写入该文件，并有 SHA-256 完整性测试保护。
 
 ## 功能
 
 | 能力 | 说明 |
 | --- | --- |
-| **全球视图** | 36 个市场、6,053 只股票以红涨/绿跌（可切换为绿涨/红跌）灯光展示，悬停市场查看平均涨跌 |
-| **市场直达** | 底部「市场定位」覆盖全部 36 个市场；概览卡显示平均涨跌、涨跌家数与领涨领跌 |
-| **个股定位** | 搜索市场、股票或代码（按 `/`），点击地球上的标牌或光柱进入个股详情 |
+| **全球真实行情** | 36 个市场、16,600+ 只真实股票以红涨/绿跌（可切换绿涨/红跌）灯光展示，悬停市场查看平均涨跌 |
+| **主流拉满 + 闲时入库** | A 股、美股、港股拉满全市场，其余 33 个市场分梯队按开闭市与闲时策略自动持久化到 SQLite |
+| **市场直达** | 底部「市场定位」覆盖全部 36 个市场；概览卡显示开闭市状态、平均涨跌、涨跌家数、领涨领跌与更新时间 |
+| **个股定位** | 按 `/` 搜索市场、别名、行业、股票名或代码，点击地球上的标牌或光柱进入个股详情 |
 | **三种镜头** | 太空全景自转、卫星俯视正俯、弧面地平线；选中股票后从正上方对准目标，周围标牌虚化 |
-| **自选** | 点击股票详情加入自选，名单保存在当前浏览器；顶部可查看自选并切换“只看自选” |
+| **自选** | 点击股票详情加入自选，名单保存在当前浏览器；顶部可查看自选并切换「只看自选」 |
 | **图层与偏好** | 光束标牌、板块轮动、跨市场联动、晨昏线、减弱动效、红绿配色均可开关 |
-| **盘后处理** | 用开源 `exchange_calendars` 区分开市与盘后：盘后沿用上一交易日收盘，不冒充当日行情 |
+| **开闭市调度** | 用开源 `exchange_calendars` 区分盘中与闭市：开市按梯队高频刷新，闭市进入闲时低频同步 |
 
 ![市场俯视](docs/market-view.png)
 
@@ -86,21 +90,24 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ```text
 .
-├── server/                  # Python 行情中转服务（AKShare + yfinance）
-│   ├── quotes.py            # 定时刷新、清洗、缓存与交易状态
-│   ├── global-universe.json # 其他 35 个市场的股票池（名称 + Yahoo 代码）
+├── .github/workflows/
+│   └── deploy.yml           # GitHub Pages 自动构建与定时增量同步流水线
+├── server/                  # Python SQLite 行情服务与静态快照导出器
+│   ├── db.py                # SQLite (WAL) 持久化层，保存行情、行业与同步元数据
+│   ├── quotes.py            # 三梯队拉取、开闭市/闲时调度、HTTP API 与 --export 导出
+│   ├── global-universe.json # 区域市场兜底股票池（名称 + Yahoo 代码）
 │   └── requirements.txt
 ├── src/
 │   ├── engine/              # Three.js 地球、相机、手势、标签与光束
-│   │   ├── planet.ts        # 场景装配、帧循环、资源释放
+│   │   ├── planet.ts        # 场景装配、帧循环、动态重建灯光与资源释放
 │   │   ├── camera.ts        # 全景/俯视/弧面镜头与飞行
 │   │   └── shaders/         # 地表、大气、星空与灯光着色器
-│   ├── market/              # 展示位、搜索筛选与实时快照映射
+│   ├── market/              # 真实宇宙构建（universe.ts）、筛选搜索与快照接入（live.ts）
 │   ├── hud/                 # 搜索、个股卡、市场概览与底部控制栏
-│   ├── App.tsx              # 页面装配与行情订阅
+│   ├── App.tsx              # 页面装配与实时/静态快照订阅
 │   ├── store.ts             # Zustand 状态与本地偏好存储
 │   └── main.tsx
-├── tests/                   # Vitest：搜索、镜头、颜色、原型文件校验
+├── tests/                   # Vitest：动态快照、搜索、镜头、颜色、原型完整性校验
 ├── docs/
 │   ├── globe-interaction.md # 全景旋转与光影设计记录
 │   ├── globe.png            # 效果截图
@@ -117,22 +124,24 @@ pnpm dev --host 127.0.0.1 --port 5186
 | 前端 | React 19、TypeScript、Tailwind CSS 4 |
 | 状态 | Zustand |
 | 3D | Three.js（固定 r160 系列，自定义 GLSL） |
-| 行情库（Python） | [AKShare](https://github.com/akfamily/akshare)（MIT）、[yfinance](https://github.com/ranaroussi/yfinance)（Apache-2.0）、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)（Apache-2.0） |
-| 构建 | Vite、Vitest、pnpm |
+| 后端与存储 | Python 3.11+、SQLite（WAL 模式） |
+| 行情与日历库 | [AKShare](https://github.com/akfamily/akshare)（MIT）、[yfinance](https://github.com/ranaroussi/yfinance)（Apache-2.0）、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)（Apache-2.0） |
+| 构建与部署 | Vite、Vitest、pnpm、GitHub Pages + GitHub Actions |
 | 地图数据 | Natural Earth / world-atlas 110m 海岸线（保留原许可与署名） |
 
 ## 行情数据
 
 > **本项目的 MIT License 只覆盖项目自身源代码，不覆盖行情数据。** AKShare 与 yfinance 是开源软件适配层，底层行情来自公开网站（新浪、Yahoo Finance 等），不是开放授权的数据集。
 
-| 市场范围 | 数据来源 | 覆盖 | 说明 |
-| --- | --- | --- | --- |
-| 中国 A 股 | AKShare `stock_zh_a_spot`（新浪） | 约 5,200 只 | 全市场快照，保留最活跃的 5,200 只 |
-| 其余 35 个市场 | yfinance（Yahoo Finance 公开页面） | 每市场约 15–25 只主要标的 | 代码表见 `server/global-universe.json` |
-| 交易状态 | `exchange_calendars` | 32 个市场 | 盘后沿用上一交易日数据，不反复拉取也不冒充当日 |
+| 梯队 | 市场范围 | 数据来源 | 目标覆盖 | 刷新策略（开市 / 闭市闲时） |
+| --- | --- | --- | --- | --- |
+| **第一梯队（主流拉满）** | 中国 A 股（`CN`）、美国（`US`）、中国香港（`HK`） | AKShare 新浪全市场 + `yfinance` 筛选器（海外机房自动回退 `yfinance` `SHH/SHZ` 与 `HKG`） | A 股 ~4,700–5,300 只、美股 ~4,200 只、港股 ~2,500–2,800 只 | **5 分钟 / 4 小时** |
+| **第二梯队（主流市场）** | 日、印、韩、台、英、泛欧、澳、德、加、瑞、新、巴（12 个市场） | `yfinance` 按主交易所与 11 个 GICS 行业筛选（自动剔除外币跨上市并规范 `GBp→GBP`） | 每市场 150–500 只（自带真实行业） | **15 分钟 / 8 小时** |
+| **第三梯队（区域市场）** | 其余 21 个欧亚美洲与中东市场 | `yfinance` 筛选器 + `global-universe.json` 兜底 | 每市场 60–150 只（自带真实行业） | **30 分钟 / 18 小时** |
+| **开闭市日历** | 32 个交易所日历 | `exchange_calendars` | 区分开市中 / 已闭市 | 用于调度与市场概览展示 |
 
-- 行情服务默认每 5 分钟刷新一次（[server/quotes.py](./server/quotes.py)），前端每 30 秒同步最新快照；服务离线时仅显示「模拟行情」占位。
-- 其他市场成交额由成交量 × 最新价估算；免费源不含主力净流与行业分类。
+- 所有拉取到的真实行情、真实 GICS 行业和更新时间都会写入 `server/market.db`（已被 `.gitignore` 忽略，不提交入库）。
+- A 股（新浪源）与港股（新浪源）成交额为真实成交额；其他市场由成交量 × 最新价估算并按当地币种展示；免费源不含主力资金净流。
 - 菲律宾市场因 Yahoo 无本地行情，尚未接入。
 - 行情可能延迟、缺失或触发限流；AKShare 数据仅供学术研究，Yahoo 行情仅供个人使用。**本项目适合个人研究与原型演示，不适合直接作为实盘或商用数据源。** 如需正式上线，请换成有授权和 SLA 的持牌行情服务。
 
@@ -140,16 +149,20 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 | 变量 | 说明 | 默认值 |
 | --- | --- | --- |
-| `QUOTE_SERVER_PORT` | 行情服务端口 | `8788` |
-| `QUOTE_REFRESH_MS` | 刷新间隔（毫秒） | `300000` |
-| `VITE_QUOTE_API_URL` | 前端连接的行情服务地址（构建时） | `http://127.0.0.1:8788` |
+| `QUOTE_SERVER_PORT` | 本地行情 HTTP 服务端口 | `8788` |
+| `QUOTE_DB_PATH` | SQLite 数据库文件路径 | `server/market.db` |
+| `QUOTE_MAJOR_OPEN_S` / `QUOTE_MAJOR_CLOSED_S` | 第一梯队开市 / 闲时刷新间隔（秒） | `300` / `14400` |
+| `QUOTE_DEV_OPEN_S` / `QUOTE_DEV_CLOSED_S` | 第二梯队开市 / 闲时刷新间隔（秒） | `900` / `28800` |
+| `QUOTE_REG_OPEN_S` / `QUOTE_REG_CLOSED_S` | 第三梯队开市 / 闲时刷新间隔（秒） | `1800` / `64800` |
+| `VITE_QUOTE_API_URL` | 前端连接独立行情服务时的地址（构建时） | 开发默认 `http://127.0.0.1:8788` |
+| `VITE_SNAPSHOT_URL` | 静态快照 JSON 地址（构建时，GitHub Pages 使用 `./snapshot.json`） | 生产构建未设 `VITE_QUOTE_API_URL` 时默认 `./snapshot.json` |
 
 ## 交互说明
 
 - **旋转**：全景默认自转，横拨保持地轴稳定，快拨带惯性，按稳可刹车；`Shift + 拖动` 自由旋转，按 `4` 回正。近地拖动松手即停。
 - **缩放与镜头**：滚轮/双指缩放，`1` A 股、`2` 美股、`3` 欧亚、`4` 全景；「卫星俯视 / 切到弧面」切换镜头，拉近时俯视平滑过渡到 90° 正俯。
-- **看盘**：悬停市场光点查看行情，点击飞入市场；点击个股打开详情卡（价格、涨跌、成交额），附近标牌虚化但仍可点击切换。
-- **搜索**：按 `/` 聚焦搜索框，输入市场名、别名（如「港股」「美股」）、股票名称或代码，回车锁定。
+- **看盘**：悬停市场光点查看行情，点击飞入市场；点击个股打开详情卡（最新价、涨跌幅、成交额与行业），附近标牌虚化但仍可点击切换。
+- **搜索**：按 `/` 聚焦搜索框，输入市场名、别名（如「港股」「美股」）、行业名、股票名称或代码，回车锁定。
 - **快捷键**：`Esc` 暂停飞行或返回所属市场；方向键平移；`+`/`-` 缩放。
 - **晨昏线**：在「图层」中开启时单独按设备 UTC 时间近似计算，不代表开市状态。
 - **减弱动效**：关闭自转、惯性和飞行动画，机位直接切换。
@@ -158,26 +171,36 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ## 部署
 
-生产环境是将**静态前端**与**行情服务**分开部署：
+### 方案一：GitHub Pages + GitHub Actions 自动部署（零服务器，当前线上方案）
 
-1. 构建前端：
+仓库内置 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)，推送到 `main` 分支后即可自动部署到 GitHub Pages（如 [https://52jdk.github.io/stock-planet/](https://52jdk.github.io/stock-planet/)）：
+
+1. 在仓库 **Settings → Pages** 中将 Source 设为 **GitHub Actions**。
+2. 流水线自动完成：
+   - 前端 `pnpm typecheck`、`pnpm test`、`pnpm build`（注入 `VITE_SNAPSHOT_URL=./snapshot.json`）；
+   - 通过 `actions/cache` 恢复并持久化 `server/market.db`；
+   - 运行 `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4` 增量同步行情并导出静态快照；
+   - 通过 `actions/deploy-pages` 发布 `dist/`（不污染 git 提交历史）。
+3. 定时任务每 30 分钟自动同步一次开市市场与最多 4 个闲时市场；也可在 **Actions → Deploy Stock Planet to GitHub Pages → Run workflow** 中手动触发（勾选 `force_all` 可强制全量刷新 36 个市场）。
+
+### 方案二：自托管前后端分离部署（准点高频刷新）
+
+1. 构建前端（将 `VITE_QUOTE_API_URL` 指向你的后端 HTTPS 地址）：
 
    ```bash
-   pnpm build
+   VITE_QUOTE_API_URL=https://your-quote-host pnpm build
    ```
 
-   生成的 `dist/` 全部文件交给任意静态 HTTP 服务器。构建使用相对资源路径，跨目录部署也能正常加载资源。
+   将生成的 `dist/` 全部文件交给任意静态 HTTP 服务器。
 
-2. 在长期运行的进程（systemd、容器或云主机）中运行行情服务：
+2. 在带持久磁盘的主机或容器中运行常驻行情服务：
 
    ```bash
    python -m pip install -r server/requirements.txt
-   QUOTE_REFRESH_MS=300000 VITE_QUOTE_API_URL=https://your-quote-host python server/quotes.py
+   python server/quotes.py
    ```
 
-   生产构建时通过环境变量 `VITE_QUOTE_API_URL` 把地址指到该服务；页面需要能直接访问它，行情服务已输出 CORS 头。
-
-3. 配置反向代理（可选）：把 `/api/` 转发到 `127.0.0.1:8788`，并缓存 `/api/snapshot` 数秒；不要把行情快照长期缓存到 CDN。
+   行情服务会自动维护本地 `server/market.db` 并输出 CORS 与 gzip 响应；反向代理可将 `/api/` 转发到 `127.0.0.1:8788`。
 
 自选与减弱动效等偏好保存在浏览器本地存储，文件版与 HTTP 版的存储空间彼此独立。
 
@@ -185,18 +208,24 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ```bash
 pnpm typecheck   # TypeScript 严格检查
-pnpm test        # Vitest：市场映射、搜索、镜头、颜色、原型完整性
+pnpm test        # Vitest：动态快照、搜索、镜头、颜色、原型完整性
 pnpm format      # Prettier 格式化 src/、tests/ 与入口文件
 pnpm preview     # 预览构建产物 dist/
 ```
 
+本地测试静态快照导出：
+
+```bash
+python server/quotes.py --export dist/snapshot.json --bootstrap-all
+```
+
 模块分工：
 
-- `src/engine/planet.ts`：WebGL 场景、帧循环、状态订阅和资源释放；相机逐帧更新，React 不接收每帧位置。
+- `src/engine/planet.ts`：WebGL 场景、帧循环、动态宇宙重建（`rebuild()`）和资源释放；相机逐帧更新，React 不接收每帧位置。
 - `src/engine/earth.ts`、`land-110m.json`、`shaders/`：地表、大气、星空与光束/灯光。
 - `src/engine/camera.ts`、手势与标签：镜头、射线拾取、拖动缩放与标牌避让。
-- `src/market/`：展示位生成、搜索筛选与实时快照映射；行情更新通过 store 的 `revision` 触发灯光同步。
-- `server/quotes.py`：定时拉取 AKShare 与 yfinance、清洗、按交易状态缓存与压缩响应。
+- `src/market/universe.ts`、`live.ts`、`filters.ts`：真实宇宙构建、GICS 行业聚落映射、搜索筛选与原地/增量刷新。
+- `server/db.py`、`server/quotes.py`：SQLite 持久化、三梯队行情拉取、开闭市与闲时调度、HTTP API 与静态快照导出。
 
 交互回归要点：
 
@@ -218,4 +247,4 @@ pnpm preview     # 预览构建产物 dist/
 
 第三方代码、地图与行情数据仍按各自条款：见 [NOTICE.md](NOTICE.md) 与上文「行情数据」一节。公开发布前，请根据实际部署地区确认地图审图和市场数据使用要求。
 
-欢迎提交 Issue 与 Pull Request；贡献代码应能通过 `pnpm typecheck`、`pnpm test` 和 `pnpm build`。请勿在仓库中提交 API Key、账号密码、数据库文件或未获授权的行情快照。
+欢迎提交 Issue 与 Pull Request；贡献代码应能通过 `pnpm typecheck`、`pnpm test` 和 `pnpm build`。请勿在仓库中提交 API Key、账号密码、数据库文件（`server/market.db`）或未获授权的行情快照。

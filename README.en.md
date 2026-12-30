@@ -6,9 +6,9 @@
 
 **See global markets from space and light up every stock on Earth.**
 
-An interactive 3D globe covering 36 markets and 6,053 stocks: zoom out for market breadth, zoom in for sector clusters and individual stocks.
+An interactive 3D globe covering 36 markets and 16,600+ real stocks: full-market coverage for China A-shares, US, and Hong Kong, plus tiered idle-refreshed coverage across 33 other markets persisted in SQLite with zero mock fallback.
 
-[中文版说明](./README.md) · **English**
+**[Live Demo (GitHub Pages)](https://52jdk.github.io/stock-planet/)** · [中文版说明](./README.md) · **English**
 
 </div>
 
@@ -42,7 +42,7 @@ cd stock-planet
 # Frontend dependencies
 pnpm install --frozen-lockfile
 
-# Python quote dependencies (AKShare and yfinance)
+# Python quote dependencies (AKShare, yfinance, and exchange_calendars)
 python -m pip install -r server/requirements.txt
 ```
 
@@ -52,12 +52,15 @@ python -m pip install -r server/requirements.txt
 pnpm dev:all
 ```
 
-Open [http://127.0.0.1:5186/](http://127.0.0.1:5186/). The first quote pull takes about 20–30 seconds; the page shows “模拟行情” (simulated) until the snapshot is ready, then switches to “全球行情” (live global quotes).
+Open [http://127.0.0.1:5186/](http://127.0.0.1:5186/).
+
+- On a cold start with an empty database, the backend fetches China A-shares, US, and Hong Kong in parallel into `server/market.db` (~20 seconds), then progressively populates the remaining markets in the background while the globe updates seamlessly without resetting the camera.
+- On every subsequent restart, the backend serves the persisted real snapshot from SQLite immediately — no mock stocks are generated.
 
 ### Or start them separately
 
 ```powershell
-# Terminal 1: quote relay (default http://127.0.0.1:8788)
+# Terminal 1: SQLite quote relay (default http://127.0.0.1:8788)
 pnpm api
 
 # Terminal 2: frontend
@@ -66,19 +69,20 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ### Offline original page
 
-Double-click [股票星球.html](./股票星球.html) in the repository root to view the self-contained original page offline. The engineered build does not modify it; an integrity test protects it.
+Double-click [股票星球.html](./股票星球.html) in the repository root to view the self-contained original static demo offline. The engineered build does not modify it; a SHA-256 integrity test protects it.
 
 ## Features
 
 | Capability | Description |
 | --- | --- |
-| **Global view** | 36 markets and 6,053 stocks shown as red-up/green-down lights (switchable), with market hover previews |
-| **Market navigation** | “市场定位” jumps to all 36 markets; the overview card shows average change, breadth, and top movers |
-| **Stock detail** | Search by market, name, or code (press `/`), or click a label/beam on the globe |
+| **Global real quotes** | 36 markets and 16,600+ real stocks rendered as red-up/green-down lights (switchable), with market hover previews |
+| **Full major markets + idle sync** | Full coverage for CN, US, and HK; tiered open/idle refresh schedule for all 36 markets persisted in SQLite |
+| **Market navigation** | “市场定位” jumps to all 36 markets; the overview card shows session status, average change, breadth, top movers, and last update time |
+| **Stock detail** | Search by market, alias, sector, name, or code (press `/`), or click a label/beam on the globe |
 | **Three cameras** | Rotating space view, satellite nadir view, and horizon arc view; selecting a stock points straight down at it |
 | **Watchlist** | Add stocks from the detail card; the list lives in your browser and can filter the globe |
 | **Layers and preferences** | Beams/labels, sector rotation, cross-market links, day/night line, reduced motion, and red/green palette are all toggleable |
-| **After-hours handling** | Open-source `exchange_calendars` separates trading hours from after-hours snapshots |
+| **Session-aware scheduling** | Open-source `exchange_calendars` separates live trading hours from closed/idle sync intervals |
 
 ![Market overhead view](docs/market-view.png)
 
@@ -86,21 +90,24 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 
 ```text
 .
-├── server/                  # Python quote relay (AKShare + yfinance)
-│   ├── quotes.py            # Refresh, cleaning, cache, and market-session state
-│   ├── global-universe.json # Ticker pool for the other 35 markets
+├── .github/workflows/
+│   └── deploy.yml           # GitHub Pages build + scheduled incremental sync workflow
+├── server/                  # Python SQLite quote service & static exporter
+│   ├── db.py                # SQLite (WAL) persistence for quotes, sectors, and metadata
+│   ├── quotes.py            # Tiered fetchers, open/idle scheduler, HTTP API & --export CLI
+│   ├── global-universe.json # Fallback ticker list for regional markets
 │   └── requirements.txt
 ├── src/
 │   ├── engine/              # Three.js globe, camera, gestures, labels, beams
-│   │   ├── planet.ts        # Scene assembly, frame loop, and disposal
+│   │   ├── planet.ts        # Scene assembly, frame loop, hot universe rebuild & disposal
 │   │   ├── camera.ts        # Space / overhead / horizon cameras and flights
 │   │   └── shaders/         # Surface, atmosphere, starfield, and light shaders
-│   ├── market/              # Slots, search/filter, and live snapshot mapping
+│   ├── market/              # Real universe builder (universe.ts), filters & snapshot sync (live.ts)
 │   ├── hud/                 # Search, inspector, market overview, dock
-│   ├── App.tsx              # Page assembly and quote subscription
+│   ├── App.tsx              # Page assembly and live/static snapshot polling
 │   ├── store.ts             # Zustand store and local preferences
 │   └── main.tsx
-├── tests/                   # Vitest: search, cameras, colours, prototype integrity
+├── tests/                   # Vitest: live sync, search, cameras, colours, prototype integrity
 ├── docs/
 │   ├── globe-interaction.md # Globe interaction design notes (Chinese)
 │   ├── globe.png            # Screenshot
@@ -117,22 +124,24 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 | Frontend | React 19, TypeScript, Tailwind CSS 4 |
 | State | Zustand |
 | 3D | Three.js (pinned to the r160 series) with custom GLSL |
-| Quote libraries (Python) | [AKShare](https://github.com/akfamily/akshare) (MIT), [yfinance](https://github.com/ranaroussi/yfinance) (Apache-2.0), [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) (Apache-2.0) |
-| Build | Vite, Vitest, pnpm |
+| Backend & storage | Python 3.11+, SQLite (WAL mode) |
+| Quote & calendar libraries | [AKShare](https://github.com/akfamily/akshare) (MIT), [yfinance](https://github.com/ranaroussi/yfinance) (Apache-2.0), [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) (Apache-2.0) |
+| Build & hosting | Vite, Vitest, pnpm, GitHub Pages + GitHub Actions |
 | Map data | Natural Earth / world-atlas 110m coastlines (original licences preserved) |
 
 ## Market data
 
 > **This project's MIT License covers only its own source code, not market data.** AKShare and yfinance are open-source software adapters; the underlying quotes come from public websites (Sina, Yahoo Finance, etc.) and are not open-licensed datasets.
 
-| Scope | Source | Coverage | Notes |
-| --- | --- | --- | --- |
-| China A-shares | AKShare `stock_zh_a_spot` (Sina) | ~5,200 | Whole-market snapshot; most-traded names kept |
-| Other 35 markets | yfinance (Yahoo Finance public pages) | ~15–25 leading names per market | Tickers in `server/global-universe.json` |
-| Session state | `exchange_calendars` | 32 markets | After hours, the previous close is shown instead of pretending it is today |
+| Tier | Scope | Source | Target coverage | Refresh cadence (Open / Idle) |
+| --- | --- | --- | --- | --- |
+| **Tier 1 (Major — full)** | China A-shares (`CN`), US (`US`), Hong Kong (`HK`) | AKShare Sina spot + `yfinance` EquityQuery screener (auto-falls back to `yfinance` `SHH/SHZ` & `HKG` on overseas runners) | ~4,700–5,300 CN, ~4,200 US, ~2,500–2,800 HK | **5 min / 4 h** |
+| **Tier 2 (Developed)** | JP, IN, KR, TW, GB, EU, AU, DE, CA, CH, SG, BR (12 markets) | `yfinance` primary-exchange screener across 11 GICS sectors (filters foreign cross-listings & normalises `GBp→GBP`) | 150–500 stocks per market with real sectors | **15 min / 8 h** |
+| **Tier 3 (Regional)** | Remaining 21 markets across Europe, Americas, Asia & Middle East | `yfinance` screener + `global-universe.json` fallback | 60–150 stocks per market with real sectors | **30 min / 18 h** |
+| **Session calendars** | 32 exchange calendars | `exchange_calendars` | Live open/closed status | Drives refresh scheduling & overview badges |
 
-- The quote service refreshes every 5 minutes by default ([server/quotes.py](./server/quotes.py)); the frontend polls every 30 seconds. If the service is offline the page falls back to simulated placeholders.
-- Turnover outside A-shares is estimated from volume × latest price; free sources do not provide net inflow or industry classification.
+- All fetched quotes, GICS sectors, and timestamps persist in `server/market.db` (git-ignored).
+- A-share and HK turnover from AKShare Sina is reported directly; other markets estimate turnover from volume × latest price and display local currency units. Free feeds do not include institutional net flow.
 - The Philippines is not included because Yahoo has no local listings for it.
 - Quotes may be delayed, missing, or rate-limited; AKShare data is for academic research and Yahoo quotes are for personal use. **This project suits personal research and prototyping, not live trading or commercial redistribution.** For production, replace it with a licensed provider with an SLA.
 
@@ -140,16 +149,20 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 
 | Variable | Description | Default |
 | --- | --- | --- |
-| `QUOTE_SERVER_PORT` | Quote service port | `8788` |
-| `QUOTE_REFRESH_MS` | Refresh interval in milliseconds | `300000` |
-| `VITE_QUOTE_API_URL` | Quote service URL for the frontend (build time) | `http://127.0.0.1:8788` |
+| `QUOTE_SERVER_PORT` | Local quote HTTP server port | `8788` |
+| `QUOTE_DB_PATH` | SQLite database file path | `server/market.db` |
+| `QUOTE_MAJOR_OPEN_S` / `QUOTE_MAJOR_CLOSED_S` | Tier 1 open / idle refresh interval (seconds) | `300` / `14400` |
+| `QUOTE_DEV_OPEN_S` / `QUOTE_DEV_CLOSED_S` | Tier 2 open / idle refresh interval (seconds) | `900` / `28800` |
+| `QUOTE_REG_OPEN_S` / `QUOTE_REG_CLOSED_S` | Tier 3 open / idle refresh interval (seconds) | `1800` / `64800` |
+| `VITE_QUOTE_API_URL` | Backend quote API URL for the frontend (build time) | Dev default `http://127.0.0.1:8788` |
+| `VITE_SNAPSHOT_URL` | Static snapshot JSON URL (build time, `./snapshot.json` on GitHub Pages) | `./snapshot.json` in prod builds when `VITE_QUOTE_API_URL` is unset |
 
 ## Controls
 
 - **Rotate**: the space view auto-rotates. Horizontal flicks keep the axis fixed and add inertia; holding still brakes. Hold `Shift` while dragging for free rotation; press `4` to reset. Near the ground, dragging stops on release.
 - **Zoom and cameras**: scroll or pinch to zoom; `1` A-shares, `2` US, `3` Eurasia, `4` space. “卫星俯视 / 切到弧面” toggles between nadir and horizon views; zooming in settles into a true 90° nadir.
 - **Reading the globe**: hover a market light or label for a preview, click to fly in; click a stock for its detail card. Nearby labels blur when a stock is focused but stay clickable.
-- **Search**: press `/` to focus, type a market name/alias (e.g. “港股”, “美股”), stock name, or code, then `Enter`.
+- **Search**: press `/` to focus, type a market name/alias (e.g. “港股”, “美股”), sector, stock name, or code, then `Enter`.
 - **Shortcuts**: `Esc` stops a flight or returns to the stock's market; arrow keys pan; `+`/`-` zoom.
 - **Day/night line**: the “晨昏线” layer is computed from device UTC time and does not indicate market hours.
 - **Reduced motion**: “减弱动效” disables rotation, inertia, and flight animation; cameras switch instantly.
@@ -158,26 +171,36 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 
 ## Deployment
 
-Deploy the static frontend and the quote service separately:
+### Option 1: GitHub Pages + GitHub Actions (zero-server, live deployment)
 
-1. Build the frontend:
+[.github/workflows/deploy.yml](.github/workflows/deploy.yml) automatically builds and deploys to GitHub Pages (e.g. [https://52jdk.github.io/stock-planet/](https://52jdk.github.io/stock-planet/)):
+
+1. Set **Settings → Pages → Source** to **GitHub Actions**.
+2. On every push to `main` and every 30 minutes via `schedule`:
+   - Runs `pnpm typecheck`, `pnpm test`, and `pnpm build` with `VITE_SNAPSHOT_URL=./snapshot.json`;
+   - Restores and persists `server/market.db` via `actions/cache`;
+   - Runs `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4` to incrementally refresh due open and idle markets;
+   - Deploys `dist/` with `actions/deploy-pages` without bloating git history.
+3. You can also trigger a manual update anytime from **Actions → Deploy Stock Planet to GitHub Pages → Run workflow** (with optional `force_all`).
+
+### Option 2: Self-hosted static frontend + long-lived quote server
+
+1. Build the frontend pointing at your HTTPS quote server:
 
    ```bash
-   pnpm build
+   VITE_QUOTE_API_URL=https://your-quote-host pnpm build
    ```
 
-   Serve everything in `dist/` from any static HTTP host. Relative asset paths make nested deployments work.
+   Serve everything in `dist/` from any static HTTP host.
 
-2. Run the quote service as a long-lived process (systemd, container, or cloud host):
+2. Run the quote service on a host or container with persistent storage:
 
    ```bash
    python -m pip install -r server/requirements.txt
-   QUOTE_REFRESH_MS=300000 VITE_QUOTE_API_URL=https://your-quote-host python server/quotes.py
+   python server/quotes.py
    ```
 
-   At build time, point `VITE_QUOTE_API_URL` at that service; the browser must be able to reach it, and the service emits CORS headers.
-
-3. Optional reverse proxy: forward `/api/` to `127.0.0.1:8788` and cache `/api/snapshot` for a few seconds only; never cache snapshots long-term at a CDN.
+   The server maintains `server/market.db` and serves CORS-enabled, gzipped responses.
 
 Watchlist and motion preferences live in browser storage (separate for the file page and the HTTP page).
 
@@ -185,18 +208,24 @@ Watchlist and motion preferences live in browser storage (separate for the file 
 
 ```bash
 pnpm typecheck   # Strict TypeScript check
-pnpm test        # Vitest: mapping, search, cameras, colours, prototype integrity
+pnpm test        # Vitest: live sync, search, cameras, colours, prototype integrity
 pnpm format      # Prettier over src/, tests/, and the entry files
 pnpm preview     # Preview the dist/ build
 ```
 
+Export a local static snapshot for testing:
+
+```bash
+python server/quotes.py --export dist/snapshot.json --bootstrap-all
+```
+
 Module responsibilities:
 
-- `src/engine/planet.ts`: WebGL scene, frame loop, subscriptions, and disposal; React never receives per-frame positions.
+- `src/engine/planet.ts`: WebGL scene, frame loop, hot universe rebuild (`rebuild()`), and disposal; React never receives per-frame positions.
 - `src/engine/earth.ts`, `land-110m.json`, and `shaders/`: surface, atmosphere, starfield, beams, and lights.
 - `src/engine/camera.ts` plus gestures/labels: cameras, ray picking, drag/zoom, and label avoidance.
-- `src/market/`: display slots, search/filter, and live snapshot mapping; updates bump the store `revision` to resync lights.
-- `server/quotes.py`: scheduled AKShare/yfinance pulls, cleaning, session-aware caching, and gzipped responses.
+- `src/market/universe.ts`, `live.ts`, `filters.ts`: real universe layout, GICS sector clustering, search/filter, and in-place/incremental sync.
+- `server/db.py`, `server/quotes.py`: SQLite persistence, tiered fetchers, open/idle scheduler, HTTP API, and static exporter.
 
 Regression checklist:
 
@@ -218,4 +247,4 @@ This project's source code is released under the **[MIT License](LICENSE)**: any
 
 Third-party code, maps, and market data keep their own terms — see [NOTICE.md](NOTICE.md) and “Market data” above. Confirm map-review and market-data requirements for your deployment region before public release.
 
-Pull requests are welcome. By submitting code you agree it is released under MIT and that you have the right to submit it; please make sure `pnpm typecheck`, `pnpm test`, and `pnpm build` pass, and never commit API keys, passwords, databases, or unlicensed snapshots.
+Pull requests are welcome. By submitting code you agree it is released under MIT and that you have the right to submit it; please make sure `pnpm typecheck`, `pnpm test`, and `pnpm build` pass, and never commit API keys, passwords, database files (`server/market.db`), or unlicensed snapshots.
