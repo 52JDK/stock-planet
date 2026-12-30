@@ -54,18 +54,47 @@ export default function App() {
   const watchKeys = useRef<Set<string> | null>(savedWatch)
   const [failure, setFailure] = useState(false)
   const [launched, setLaunched] = useState(false)
+  const [launchProgress, setLaunchProgress] = useState(0)
+  const [minIntroDone, setMinIntroDone] = useState(() => store.getState().calm)
 
   useEffect(() => {
-    const id = window.setTimeout(() => setLaunched(true), 1050)
-    return () => window.clearTimeout(id)
-  }, [])
-
-  useEffect(() => {
-    if (feed.status === 'live') {
-      const id = window.setTimeout(() => setLaunched(true), 240)
+    if (state.calm) {
+      setLaunchProgress(100)
+      setMinIntroDone(true)
+      const id = window.setTimeout(() => setLaunched(true), 180)
       return () => window.clearTimeout(id)
     }
-  }, [feed.status])
+    const duration = 2500
+    const start = performance.now()
+    let raf = 0
+    const tick = (now: number) => {
+      const elapsed = now - start
+      const tNorm = Math.min(1, elapsed / duration)
+      // Smooth ease-out curve that holds around 96% until live quotes or max timeout arrives
+      const eased = 1 - Math.pow(1 - tNorm, 2.6)
+      setLaunchProgress(Math.round(eased * 100))
+      if (tNorm < 1) {
+        raf = requestAnimationFrame(tick)
+      } else {
+        setMinIntroDone(true)
+      }
+    }
+    raf = requestAnimationFrame(tick)
+    const fallback = window.setTimeout(() => setLaunched(true), 3400)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(fallback)
+    }
+  }, [state.calm])
+
+  useEffect(() => {
+    if (!minIntroDone) return
+    if (feed.status === 'live' || feed.status === 'offline') {
+      setLaunchProgress(100)
+      const id = window.setTimeout(() => setLaunched(true), 180)
+      return () => window.clearTimeout(id)
+    }
+  }, [minIntroDone, feed.status])
 
   useEffect(() => {
     document.title = messages[state.locale].brand
@@ -272,6 +301,7 @@ export default function App() {
     <div
       ref={root}
       className={state.calm ? 'calm' : ''}
+      data-launching={!launched ? 'true' : undefined}
       data-space-view={state.spaceView ? 'true' : undefined}
       style={colors}
     >
@@ -279,13 +309,102 @@ export default function App() {
       <div id="labels-layer" />
       <div id="veil" />
       <div id="launch-screen" className={launched ? 'is-ready' : ''} aria-hidden={launched}>
-        <div className="launch-orbit">
-          <span className="launch-ring launch-ring-outer" />
-          <span className="launch-ring launch-ring-inner" />
-          <span className="launch-core" />
+        <div className="launch-content">
+          <div className="launch-eclipse" aria-hidden="true">
+            <svg viewBox="0 0 200 200" className="launch-eclipse-svg">
+              <defs>
+                <linearGradient
+                  id="launchArcGrad"
+                  gradientUnits="userSpaceOnUse"
+                  x1="56"
+                  y1="32"
+                  x2="156"
+                  y2="162"
+                >
+                  <stop offset="0%" stopColor="#1e6dff" stopOpacity="0.18" />
+                  <stop offset="22%" stopColor="#4cc2ff" stopOpacity="0.92" />
+                  <stop offset="46%" stopColor="#fff9ec" stopOpacity="1" />
+                  <stop offset="68%" stopColor="#ffb347" stopOpacity="0.96" />
+                  <stop offset="88%" stopColor="#38bdf8" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.12" />
+                </linearGradient>
+                <radialGradient id="launchSunFlare" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+                  <stop offset="16%" stopColor="#ffe7ba" stopOpacity="0.62" />
+                  <stop offset="42%" stopColor="#ffa93a" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#ff9a2e" stopOpacity="0" />
+                </radialGradient>
+                <filter id="launchArcGlow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="3.8" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              {/* Subtle 360-degree dark-side orbital ring */}
+              <circle
+                cx="100"
+                cy="100"
+                r="68"
+                fill="#000103"
+                stroke="rgba(56, 189, 248, 0.22)"
+                strokeWidth="0.9"
+              />
+              {/* Soft outer backlit aura tracing the sunrise limb */}
+              <circle
+                cx="100"
+                cy="100"
+                r="68"
+                fill="none"
+                stroke="url(#launchArcGrad)"
+                strokeWidth="3.0"
+                strokeLinecap="round"
+                pathLength="100"
+                transform="rotate(-118 100 100)"
+                filter="url(#launchArcGlow)"
+                className="launch-arc-glow"
+              />
+              {/* Razor-sharp incandescent sunrise rim */}
+              <circle
+                cx="100"
+                cy="100"
+                r="68"
+                fill="none"
+                stroke="url(#launchArcGrad)"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                pathLength="100"
+                transform="rotate(-118 100 100)"
+                className="launch-arc-core"
+              />
+              {/* Crisp 1:30 sunrise peak glint */}
+              <circle cx="148.1" cy="51.9" r="16" fill="url(#launchSunFlare)" className="launch-flare" />
+            </svg>
+          </div>
+          <div className="launch-eyebrow">
+            {state.locale === 'zh' ? 'STOCK PLANET' : 'GLOBAL MARKETS'}
+          </div>
+          <div className="launch-title">{t.brand}</div>
+          <div className="launch-progress-wrap">
+            <div className="launch-horizon" aria-hidden="true">
+              <span
+                className="launch-fill"
+                style={{ width: `${Math.min(100, Math.max(4, launchProgress))}%` }}
+              />
+            </div>
+            <div className="launch-meta">
+              <span className="launch-sub">
+                {launchProgress < 36
+                  ? t.launchAligning
+                  : live && launchProgress >= 78 && data.stocks.length > 0
+                    ? t.launchSynced(feed.populatedMarkets ?? data.markets.length, data.stocks.length)
+                    : t.launchSubtitle}
+              </span>
+              <span className="launch-pct">{String(launchProgress).padStart(2, '0')}%</span>
+            </div>
+          </div>
         </div>
-        <div className="launch-title">{t.brand}</div>
-        <div className="launch-sub">{t.launchSubtitle}</div>
       </div>
       <header className="hud-chrome fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="hud-glass rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto">

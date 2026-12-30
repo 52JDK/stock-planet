@@ -139,6 +139,9 @@ export const messages = {
   zh: {
     brand: '股票星球',
     launchSubtitle: '正在点亮全球 36 个市场…',
+    launchAligning: '正在校准轨道视角…',
+    launchSynced: (markets: number, stocks: number) =>
+      `已接入 ${markets} 个市场 · ${stocks.toLocaleString()} 只标的`,
     badgeSyncing: (p: number, t: number) => `同步中 ${p}/${t}`,
     badgeLive: '全球行情',
     badgeLoading: '行情加载中',
@@ -286,6 +289,9 @@ export const messages = {
   en: {
     brand: 'Stock Planet',
     launchSubtitle: 'Illuminating 36 global markets…',
+    launchAligning: 'Aligning orbital view…',
+    launchSynced: (markets: number, stocks: number) =>
+      `${markets} markets · ${stocks.toLocaleString()} equities live`,
     badgeSyncing: (p: number, t: number) => `Syncing ${p}/${t}`,
     badgeLive: 'Live Markets',
     badgeLoading: 'Loading',
