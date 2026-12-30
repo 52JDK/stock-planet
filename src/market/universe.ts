@@ -1,3 +1,4 @@
+import { spaceSectorDots } from './sectorSpacing'
 import { placeHeadquarters } from './headquarters'
 import { R, basis, ground, hash, ll } from '../engine/geo'
 import type { City, Market, Stock, Universe } from './types'
@@ -329,6 +330,10 @@ function sameRoster(data: Universe, snapshot: LiveSnapshot) {
   return true
 }
 
+function usdCap(quote: LiveQuote) {
+  return quote.marketCapUsd ?? (quote.currency === 'USD' ? quote.marketCap ?? 0 : 0)
+}
+
 function applyQuoteFields(
   stock: Stock,
   quote: LiveQuote,
@@ -342,7 +347,7 @@ function applyQuoteFields(
   stock.pct = quote.pct
   stock.turnover = quote.turnover
   stock.marketCap = quote.marketCap ?? 0
-  stock.marketCapUsd = quote.marketCapUsd ?? quote.marketCap ?? 0
+  stock.marketCapUsd = usdCap(quote)
   stock.currency = quote.currency || market.currency
   stock.sector = formatSector(quote.sector || '')
   stock.hq = quote.hq
@@ -413,9 +418,7 @@ export function syncUniverseFromSnapshot(
     }
     // Sort by USD market cap (falling back to turnover) when picking top landmarks.
     const capRanked = [...incoming].sort(
-      (a, b) =>
-        (b.marketCapUsd ?? b.marketCap ?? 0) - (a.marketCapUsd ?? a.marketCap ?? 0) ||
-        b.turnover - a.turnover,
+      (a, b) => usdCap(b) - usdCap(a) || b.turnover - a.turnover,
     )
     for (const quote of capRanked) {
       if (landmarkCodes.size >= landmarkLimit) break
@@ -465,7 +468,7 @@ export function syncUniverseFromSnapshot(
         pct: quote.pct,
         turnover: quote.turnover,
         marketCap: quote.marketCap ?? 0,
-        marketCapUsd: quote.marketCapUsd ?? quote.marketCap ?? 0,
+        marketCapUsd: usdCap(quote),
         currency: quote.currency || market.currency,
         sector: formatSector(quote.sector || ''),
         hq: quote.hq,
@@ -489,6 +492,7 @@ export function syncUniverseFromSnapshot(
       allStocks.push(stock)
     })
 
+    spaceSectorDots(market)
     placeHeadquarters(market)
 
     market.count = market.stocks.length

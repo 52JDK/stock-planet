@@ -4,11 +4,52 @@ import surfaceFragment from './shaders/surfaceFragment.glsl?raw'
 import atmosphereFragment from './shaders/atmosphereFragment.glsl?raw'
 import starVertex from './shaders/starVertex.glsl?raw'
 import starFragment from './shaders/starFragment.glsl?raw'
+import type { Dawn } from './dawn'
 import * as THREE from 'three'
 import { R, ll, hash, smooth } from './geo'
 import land from './land-110m.json'
+
 import { createSpaceEvents } from './spaceEvents'
-const { sin, cos, PI, abs, exp } = Math
+const { sin, cos, PI, exp } = Math
+// Reuse the placement polygons if the detailed texture cannot be fetched or decoded.
+function fallbackTerrain() {
+  const atlas = document.createElement('canvas')
+  atlas.width = 2048
+  atlas.height = 1024
+  const ctx = atlas.getContext('2d')!
+  ctx.fillStyle = '#000080'
+  ctx.fillRect(0, 0, 2048, 1024)
+  ctx.fillStyle = '#ff0080'
+  ctx.strokeStyle = '#ffff80'
+  ctx.lineWidth = 2.4
+  // Unwrap at the antimeridian and repeat across the texture seam. Close the Antarctic cap at the pole.
+  for (const poly of land) {
+    const outline = new Path2D(),
+      fill = new Path2D()
+    for (const ring of poly) {
+      let last = ring[0][0]
+      for (let i = 0; i < ring.length; i++) {
+        const [x, y] = ring[i]
+        last = x + 360 * Math.round((last - x) / 360)
+        for (const path of [outline, fill])
+          path[i ? 'lineTo' : 'moveTo'](((180 + last) / 360) * 2048, ((90 - y) / 180) * 1024)
+      }
+      if (Math.abs(last - ring[0][0]) > 180) {
+        fill.lineTo(((180 + last) / 360) * 2048, 1024)
+        fill.lineTo(((180 + ring[0][0]) / 360) * 2048, 1024)
+      }
+      fill.closePath()
+    }
+    for (const dx of [-2048, 0, 2048]) {
+      ctx.setTransform(1, 0, 0, 1, dx, 0)
+      ctx.fill(fill, 'evenodd')
+      ctx.stroke(outline)
+    }
+  }
+  ctx.resetTransform()
+  return atlas
+}
+
 export function createEarth(scene: THREE.Scene) {
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
     const o = new THREE.Mesh(geo, mat)
@@ -103,49 +144,23 @@ export function createEarth(scene: THREE.Scene) {
   stars.renderOrder = -2
   stars.frustumCulled = false
   scene.add(stars)
-  // Coastline mask from world-atlas land-110m. Red = land, green = coast. Only the stock layer draws lights.
-  const atlas = document.createElement('canvas')
-  atlas.width = 4096
-  atlas.height = 2048
-  const ctx = atlas.getContext('2d')!
-  ctx.fillStyle = 'black'
-  ctx.fillRect(0, 0, 4096, 2048)
-  ctx.fillStyle = '#ff0000'
-  ctx.strokeStyle = '#ffff00'
-  ctx.lineWidth = 2.4
-  // Unwrap at the antimeridian and repeat across the texture seam. Close the Antarctic cap at the pole.
-  for (const poly of land) {
-    const outline = new Path2D(),
-      fill = new Path2D()
-    for (const ring of poly) {
-      let last = ring[0][0]
-      for (let i = 0; i < ring.length; i++) {
-        const [x, y] = ring[i]
-        last = x + 360 * Math.round((last - x) / 360)
-        for (const path of [outline, fill])
-          path[i ? 'lineTo' : 'moveTo'](((180 + last) / 360) * 4096, ((90 - y) / 180) * 2048)
-      }
-      if (abs(last - ring[0][0]) > 180) {
-        fill.lineTo(((180 + last) / 360) * 4096, 2048)
-        fill.lineTo(((180 + ring[0][0]) / 360) * 4096, 2048)
-      }
-      fill.closePath()
-    }
-    for (const dx of [-4096, 0, 4096]) {
-      ctx.setTransform(1, 0, 0, 1, dx, 0)
-      ctx.fill(fill, 'evenodd')
-      ctx.stroke(outline)
-    }
-  }
-  ctx.resetTransform()
-  const masks = new THREE.CanvasTexture(atlas)
+  // Linear data, not sRGB. R: land, G: coastline, B: shaded relief centred on 128.
+  const terrain = new URL('./terrain.webp', import.meta.url).href
+  const masks = new THREE.TextureLoader().load(terrain, undefined, undefined, () => {
+    masks.image = fallbackTerrain()
+    masks.needsUpdate = true
+  })
   masks.wrapS = THREE.RepeatWrapping
+  masks.anisotropy = 4
   const uniform = {
     mapData: { value: masks },
     farView: { value: 0 },
     orbit: { value: 0 },
     overhead: { value: 0 },
     day: { value: 0 },
+    uBearing: { value: 1 },
+    uRise: { value: 1 },
+    uLand: { value: 1 },
     sun: { value: ll(65, 12) },
   }
   const glslVertex = surfaceVertex
@@ -188,19 +203,23 @@ export function createEarth(scene: THREE.Scene) {
     overhead: number,
     visualTime = 0,
     calm = false,
+    dawn?: Dawn,
   ) {
+    uniform.uBearing.value = dawn?.bearing ?? 1
+    uniform.uRise.value = dawn?.rise ?? 1
+    uniform.uLand.value = dawn?.land ?? 1
     stars.position.copy(camera.position)
     skyBasis ??= camera.quaternion.clone().invert()
     // Subtle cosmic parallax instead of rigidly pasting stars to the camera.
     skyTarget.copy(camera.quaternion).multiply(skyBasis)
     stars.quaternion.copy(skyIdentity).slerp(skyTarget, 0.35)
     uniform.farView.value = smooth(49, 210, z)
-    uniform.orbit.value = smooth(170, 405, z)
+    uniform.orbit.value = smooth(90, 365, z)
     const deepSpace = smooth(430, 680, z)
     uniform.overhead.value = overhead * (1 - smooth(70, 200, z))
     starUniforms.uFade.value = 0.9 - 0.64 * uniform.orbit.value + 0.35 * deepSpace
     starUniforms.uTime.value = visualTime
-    spaceEvents.update(camera, dt, uniform.farView.value, uniform.orbit.value, calm, deepSpace)
+    spaceEvents.update(camera, dt, uniform.farView.value, uniform.orbit.value, calm, deepSpace, dawn)
     const second = Math.floor(Date.now() / 1000)
     if (daylight && second !== lastSunUpdate) {
       lastSunUpdate = second

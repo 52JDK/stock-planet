@@ -16,9 +16,9 @@ describe('真实市场快照基准', () => {
     expect(breadth.rising + breadth.falling + breadth.flat).toBe(data.stocks.length)
     expect(breadth.rising).toBeGreaterThan(0)
     expect(breadth.falling).toBeGreaterThan(0)
-    expect(
-      data.stocks.every((s, i) => s.idx === i && Math.abs(s.pos.length() - R - 0.055) < 1e-6),
-    ).toBe(true)
+    expect(data.stocks.every((s, i) => s.idx === i && Math.abs(s.pos.length() - R - 0.055) < 1e-6)).toBe(
+      true,
+    )
   })
   it('搜索支持市场别名、代码大小写、中文和精确匹配优先', () => {
     expect(searchTargets(data, '港股')[0]).toMatchObject({ id: 'HK' })
@@ -43,7 +43,9 @@ describe('真实市场快照基准', () => {
     const filter = { spotlight: 'watchlist', cnColors: true, selectedIdx: -1 } as const
     expect(matchesSpotlight(s, filter)).toBe(false)
     expect(getNightLuminance(s, filter)).toBe(0.15)
-    expect(getNightLuminance(s, { ...filter, selectedIdx: s.idx })).toBe(1)
+    expect(getNightLuminance(s, { ...filter, selectedIdx: s.idx })).toBe(
+      getNightLuminance(s, { ...filter, spotlight: 'all' }),
+    )
   })
   it('市场概览单列平盘，仅将上涨和下跌标的作为领涨领跌', () => {
     const [up, flat, down, smallerGain] = [3, 0, -4, 1].map((pct, i) => ({ ...data.stocks[i], pct }))
@@ -67,15 +69,26 @@ describe('真实市场快照基准', () => {
       getNightLuminance(giantFlat, filter) + 0.5,
     )
   })
+  it('不同市值拉开直径，涨跌方向和自选状态不改变幅度亮度', () => {
+    const s = data.stocks[0]
+    const filter = { spotlight: 'all', cnColors: true, selectedIdx: -1 } as const
+    const size = (marketCapUsd: number, turnover = 1) => getCapSize({ ...s, marketCapUsd, turnover })
+    expect(size(1e11)).toBeGreaterThan(2 * size(1e9))
+    expect(size(0, 500)).toBe(size(0))
+    expect(size(0)).toBeLessThan(size(1e8))
+    const light = (pct: number, isWatch = false) => getNightLuminance({ ...s, pct, isWatch }, filter)
+    expect(light(-3, true)).toEqual(light(3))
+    expect(light(1)).toBeGreaterThan(light(0))
+    expect(light(5)).toBeGreaterThan(light(1) + 0.3)
+    expect(light(10)).toBeGreaterThan(light(5))
+  })
   it('总部地理模式将公司定位到真实总部城市，可切换回行业聚落且支持按城市搜索', () => {
     const universe = createTestUniverse()
     const moutai = universe.stocks.find((s) => s.key === 'CN-600519')!
     const [lon, lat] = coords(moutai.pos)
     expect(lon).toBeCloseTo(106.41, 1)
     expect(lat).toBeCloseTo(27.81, 1)
-    expect(searchTargets(universe, '贵州').some((t) => 'key' in t && t.key === 'CN-600519')).toBe(
-      true,
-    )
+    expect(searchTargets(universe, '贵州').some((t) => 'key' in t && t.key === 'CN-600519')).toBe(true)
     applyLayoutMode(universe, false)
     expect(moutai.pos).toBe(moutai.sectorPos)
     applyLayoutMode(universe, true)

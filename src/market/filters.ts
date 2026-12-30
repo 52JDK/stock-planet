@@ -14,25 +14,17 @@ export function matchesSpotlight(stk: Stock, state: Highlight) {
   return false
 }
 
-// Decoupled visual encoding:
-// - Brightness (luminance) encodes magnitude of price change |pct|
-// - Point size encodes USD-normalized market cap on a logarithmic curve
+// Leave a visible floor for flat quotes. Equal moves in either direction have equal intensity.
 export function getNightLuminance(stk: Stock, state: Highlight) {
-  if (stk.idx === state.selectedIdx) return 1.0
-  if (state.spotlight !== 'all') {
-    return matchesSpotlight(stk, state) ? 1.0 : 0.15
-  }
-  const pctNorm = Math.min(1, Math.abs(stk.pct) / 8.5)
-  const curved = 0.18 + Math.pow(pctNorm, 1.4) * 0.82
-  return stk.isWatch ? Math.max(0.85, curved) : curved
+  if (stk.idx !== state.selectedIdx && state.spotlight !== 'all' && !matchesSpotlight(stk, state))
+    return 0.15
+  return 0.23 + 0.77 * (1 - Math.exp(-Math.abs(stk.pct) / 3.6))
 }
 
-export function getCapSize(stk: Stock, selected = false) {
-  // Fallback estimate only when upstream market cap is temporarily unavailable.
-  const capUsd =
-    stk.marketCapUsd > 0 ? stk.marketCapUsd : Math.max(1e8, stk.turnover * 1e8 * 4)
-  const norm = Math.max(0, Math.min(1, (Math.log10(capUsd) - 8) / 4.6))
-  return 1.9 + Math.pow(norm, 1.15) * 7.8 + (selected ? 1.0 : 0)
+// Compress the many orders of magnitude while preserving a visible disc for small caps.
+export function getCapSize(stk: Stock) {
+  if (!(stk.marketCapUsd > 0)) return 2.3
+  return Math.min(28, 2.3 + 17 * Math.cbrt(stk.marketCapUsd / 1e12))
 }
 const aliases: Record<string, string> = {
   CN: 'A股',
@@ -78,9 +70,7 @@ export function searchTargets({ stocks, markets }: Universe, query: string): Tar
       fits(marketDisplayName(m.id, m.name, 'en')),
   )
   if (!q) return regions
-  let hits = stocks.filter(
-    (s) => fits(s.name) || fits(s.code) || fits(s.sector) || fits(s.hq || ''),
-  )
+  let hits = stocks.filter((s) => fits(s.name) || fits(s.code) || fits(s.sector) || fits(s.hq || ''))
   hits.sort(
     (a, b) =>
       Number(b.code.toLowerCase() === q) - Number(a.code.toLowerCase() === q) ||

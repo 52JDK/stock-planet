@@ -1,4 +1,4 @@
-import { type HUDState, type Preset } from '../store'
+import { labelModes, type LabelMode, type HUDState, type Preset } from '../store'
 import { useRef, type ReactNode } from 'react'
 import type { Market } from '../market/types'
 import type { FeedState } from '../market/live'
@@ -40,6 +40,7 @@ interface Props {
   toggleOverview: () => void
   onFly: (p: Preset) => void
   onMarket: (m: Market) => void
+  onLabelMode: (mode: LabelMode) => void
   onAction: (key: Action) => void
   onToggleLocale: () => void
 }
@@ -55,6 +56,7 @@ export function Dock({
   toggleOverview,
   onFly,
   onMarket,
+  onLabelMode,
   onAction,
   onToggleLocale,
 }: Props) {
@@ -238,6 +240,21 @@ export function Dock({
                     <strong>{t.layersTitle}</strong>
                     <small>{live ? t.layersLive : t.layersOffline}</small>
                   </div>
+                  <div className="stock-mode" role="group" aria-label={t.stockLabels}>
+                    {labelModes.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={state.labelMode === mode}
+                        onClick={() => onLabelMode(mode)}
+                      >
+                        {t.labelModes[mode]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="stock-key">
+                    {t.sizeKey} · {t.lightKey}
+                  </div>
                   {layerKeys.map(([key, id]) => (
                     <button
                       key={id}
@@ -292,11 +309,17 @@ export function Dock({
         <p>{t.helpP2}</p>
         <p>{t.helpGlobe}</p>
         <p className="text-slate-400 text-xs leading-5">
-          {t.dataSources}<br />
-          Three.js · Natural Earth / world-atlas 110m<br />
-          <a href={repository} target="_blank" rel="noopener noreferrer">github.com/52JDK/stock-planet</a>
+          {t.dataSources}
+          <br />
+          Three.js · Natural Earth 50m / world-atlas 110m
+          <br />
+          <a href={repository} target="_blank" rel="noopener noreferrer">
+            github.com/52JDK/stock-planet
+          </a>
           {' · '}
-          <a href={repository + t.creditsPath} target="_blank" rel="noopener noreferrer">{t.credits}</a>
+          <a href={repository + t.creditsPath} target="_blank" rel="noopener noreferrer">
+            {t.credits}
+          </a>
         </p>
       </dialog>
     </>

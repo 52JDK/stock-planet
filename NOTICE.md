@@ -34,7 +34,10 @@ the project license.
 ## Maps and datasets
 
 - **Natural Earth / world-atlas land outlines** — public-domain / permissive
-  datasets. The processed coastline is bundled in `src/engine/land-110m.json`.
+  datasets. The 110m outlines in `src/engine/land-110m.json` support geographic placement.
+  `src/engine/terrain.webp` packs [50m land](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/)
+  and [50m shaded relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/)
+  from Natural Earth (public domain) into a 4096 × 2048 texture.
   See [NOTICE](./public/NOTICE.txt) for the retained notices for Three.js,
   world-atlas and Tailwind CSS.
 

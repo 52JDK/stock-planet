@@ -1,3 +1,4 @@
+import type { Dawn } from './dawn'
 import * as THREE from 'three'
 import { R } from './geo'
 
@@ -137,6 +138,7 @@ void main() {
 `
 
 const sunFragment = `
+uniform float uDawn;
 varying vec3 vNormal;
 varying vec3 vLocal;
 varying vec3 vViewDir;
@@ -205,6 +207,7 @@ void main() {
   float chromo = pow(1.0 - facing, 3.2);
   col += vec3(1.0, 0.64, 0.20) * chromo * 0.85;
 
+  col = mix(col, whiteHot, uDawn * .88);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), uOpacity);
 }
 `
@@ -398,7 +401,7 @@ export function createSpaceEvents(scene: THREE.Scene) {
   scene.add(moonMesh)
 
   // Real 3D solar photosphere + layered animated corona in the 1:30 deep-space direction.
-  const sunUniforms = { uOpacity: { value: 0 }, uTime: { value: 0 } }
+  const sunUniforms = { uDawn: { value: 0 }, uOpacity: { value: 0 }, uTime: { value: 0 } }
   const sunMesh = new THREE.Mesh(
     new THREE.SphereGeometry(44, 48, 36),
     new THREE.ShaderMaterial({
@@ -517,6 +520,7 @@ export function createSpaceEvents(scene: THREE.Scene) {
     orbit: number,
     calm: boolean,
     deepSpace = 0,
+    dawn?: Dawn,
   ) {
     // Reveal orbiting Moon and 3D Sun together only in deep-space orbit so default panoramic view stays uncluttered.
     const celestialAlpha = orbit * Math.min(1, deepSpace * 1.18)
@@ -534,26 +538,33 @@ export function createSpaceEvents(scene: THREE.Scene) {
       moonUniforms.uOpacity.value = celestialAlpha
     }
 
-    sunMesh.visible = showCelestial
-    coronaMesh.visible = showCelestial
-    if (showCelestial) {
+    const flare = dawn?.flare ?? 0
+    const solarAlpha = Math.max(celestialAlpha, flare)
+    sunMesh.visible = solarAlpha > 0.001
+    coronaMesh.visible = sunMesh.visible
+    if (sunMesh.visible) {
       if (!calm) sunTime += dt
       camera.getWorldDirection(forward).normalize()
       right.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize()
       up.set(0, 1, 0).applyQuaternion(camera.quaternion).normalize()
+      // Project the tangent cone onto the solar plane so the Earth occludes the rising disc.
+      const tangent = flare ? (1680 * R) / Math.sqrt(camera.position.lengthSq() - R * R) : 0
+      const radius = tangent - 82 + 96 * (dawn?.rise ?? 1) * flare
+      const angle = 0.733 * (dawn?.bearing ?? 1)
       sunMesh.position
         .copy(camera.position)
         .addScaledVector(forward, 1680)
-        .addScaledVector(right, 510)
-        .addScaledVector(up, 380)
+        .addScaledVector(right, flare ? radius * Math.sin(angle) : 510)
+        .addScaledVector(up, flare ? radius * Math.cos(angle) : 380)
       sunMesh.rotation.y = sunTime * 0.035
-      sunUniforms.uOpacity.value = celestialAlpha
+      sunUniforms.uDawn.value = flare
+      sunUniforms.uOpacity.value = solarAlpha
       sunUniforms.uTime.value = sunTime
 
       coronaMesh.position.copy(sunMesh.position)
       coronaMesh.up.copy(up)
       coronaMesh.lookAt(camera.position)
-      coronaUniforms.uOpacity.value = celestialAlpha
+      coronaUniforms.uOpacity.value = solarAlpha
       coronaUniforms.uTime.value = sunTime
     }
 

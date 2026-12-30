@@ -47,6 +47,9 @@
 
 ## 交互说明
 
+- **股票标注**：在「图层」中切换智能、代码、简称或纯点。智能模式优先显示自选和大市值公司，美股优先显示代码。光点按美元市值的立方根缩放，缺失市值时使用最小点。涨跌幅绝对值越大越亮，红绿表示方向。
+
+- **开屏**：首次播放 4.8 秒的轨道日出，之后每天首次访问缩短为 2.6 秒，当天再次访问为 0.9 秒。点击画面或按 Esc 跳过。在网址末尾加 `?intro=full` 可重播完整开场。开启「减弱动效」后直接进入地球。
 - **旋转**：全景默认自转，横拨保持地轴稳定，快拨带惯性，按稳可刹车；`Shift + 拖动` 自由旋转，按 `4` 回正。近地拖动松手即停。
 - **缩放与镜头**：滚轮/双指缩放，`1` A 股、`2` 美股、`3` 欧亚、`4` 全景；「卫星俯视 / 切到弧面」切换镜头，拉近时俯视平滑过渡到 90° 正俯。
 - **看盘**：点击市场飞入近景。地表每个红、绿或灰色圆点代表一只股票。鼠标悬停查看代码、涨跌幅和名称，点击或轻触打开详情。密集区域可继续放大。选中个股后，周围标牌仍可点击切换。
@@ -176,7 +179,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 | 后端与存储 | Python 3.11+、SQLite（WAL 模式） |
 | 行情与日历库 | [AKShare](https://github.com/akfamily/akshare)（MIT）、[yfinance](https://github.com/ranaroussi/yfinance)（Apache-2.0）、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)（Apache-2.0） |
 | 构建与部署 | Vite、Vitest、pnpm、GitHub Pages + GitHub Actions |
-| 地图数据 | Natural Earth / world-atlas 110m 海岸线 |
+| 地图数据 | Natural Earth 50m 海岸线和地形阴影，world-atlas 110m 用于定位 |
 
 ## 项目结构
 

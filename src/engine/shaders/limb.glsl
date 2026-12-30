@@ -1,14 +1,3 @@
-// Filmic ACES approximation & screen-space interleaved gradient noise dithering
-// to keep sunrise highlights rich without hard white clipping or 8-bit banding.
-vec3 acesFilm(vec3 x) {
-  const float a = 2.51;
-  const float b = 0.03;
-  const float c = 2.43;
-  const float d = 0.59;
-  const float e = 0.14;
-  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
-}
-
 float screenDither(vec2 coord) {
   return fract(52.9829189 * fract(dot(coord, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
@@ -17,10 +6,11 @@ float screenDither(vec2 coord) {
 // razor-sharp incandescent white-gold crescent (12:00-3:15), luminous sapphire-blue flanks,
 // whisper-dim dark side, and silky optical glare rays without muddy interior fog.
 // h is radial distance to the tangent ray, in world units, on either side.
+uniform float uBearing, uRise, uLand;
 vec3 orbitalLight(vec2 direction, float h, bool outside) {
   // Sunrise center near 1:40 (~43 deg); optical glare vertex slightly higher near 1:25 (~48 deg).
-  const vec2 arcCenter = vec2(.73135, .68200);
-  const vec2 source = vec2(.66913, .74314);
+  vec2 arcCenter = vec2(sin(.8203*uBearing),cos(.8203*uBearing));
+  vec2 source = vec2(sin(.733*uBearing),cos(.733*uBearing));
   float arcAlign = dot(direction, arcCenter);
   float alignment = dot(direction, source);
 
@@ -40,6 +30,7 @@ vec3 orbitalLight(vec2 direction, float h, bool outside) {
   vec3 warmGold = vec3(1.0, .72, .28);
   vec3 pureWhite = vec3(1.0, .98, .92);
 
+  vec3 twilight = sapphire * (.12 + .64 * sunPeak) * (exp(-h * 1.8) + .09 * exp(-h * .15));
   if (outside) {
     // Razor-sharp incandescent limb line: continuous cool-blue dark side -> electric flanks -> pure white-gold.
     vec3 rimCol = mix(sapphire, iceBlue, .44 + .48 * litMask);
@@ -93,7 +84,7 @@ vec3 orbitalLight(vec2 direction, float h, bool outside) {
     vec3 glareCol = mix(warmGold, pureWhite, .46);
     halo += glareCol * (solarBloom + shaft1 + shaft2 + shaft3 + softFan) * rayMask;
 
-    return halo * (1. - smoothstep(74., 108., h));
+    return mix(twilight, halo, uRise) * (1. - smoothstep(74., 108., h));
   }
 
   // Inside the globe: razor-sharp rim + saturated jewel-like edge glow ONLY.
@@ -112,5 +103,5 @@ vec3 orbitalLight(vec2 direction, float h, bool outside) {
   vec3 warmWrap = warmGold * (.68 * warmCrescent + .22 * warmCore) * exp(-h * .42)
                 + richGold * (.24 * warmCrescent + .08 * warmCore) * exp(-h * .18);
 
-  return rim + blueWrap + warmWrap;
+  return mix(twilight, rim + blueWrap + warmWrap, uRise);
 }

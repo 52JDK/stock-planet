@@ -30,7 +30,7 @@ it('同一市场的上涨和下跌个股在全景与近景保持各自的颜色'
     for (const cnColors of [true, false]) {
       lights.sync({ selectedIdx: -1, spotlight: 'all', cnColors }, null)
       for (const z of [440, 48]) {
-        lights.animate(0, z, true)
+        lights.animate(1, z, true)
         for (const stock of samples) {
           const expected = new Color(quoteColor(stock.pct, cnColors))
           expect(color.getX(stock.idx)).toBeCloseTo(expected.r)

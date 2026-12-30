@@ -5,7 +5,7 @@ import beamVertex from './shaders/beamVertex.glsl?raw'
 import beamFragment from './shaders/beamFragment.glsl?raw'
 import * as THREE from 'three'
 import { Vector3 as V } from 'three'
-import { hash,smooth } from './geo'
+import { hash, smooth } from './geo'
 import { matchesSpotlight, getNightLuminance, getCapSize, type Highlight } from '../market/filters'
 import { applyLayoutMode } from '../market/universe'
 import type { Stock, Universe } from '../market/types'
@@ -40,7 +40,6 @@ export function createLights(
 
   const upVec = new V(0, 1, 0)
   const lightPos = new Float32Array(TOTAL_STOCKS * 3)
-  const spacing = new THREE.BufferAttribute(new Float32Array(TOTAL_STOCKS),1)
   const lightCol = new Float32Array(TOTAL_STOCKS * 3)
   const lightSize = new Float32Array(TOTAL_STOCKS)
   const lightAlpha = new Float32Array(TOTAL_STOCKS)
@@ -48,8 +47,6 @@ export function createLights(
 
   for (let i = 0; i < TOTAL_STOCKS; i++) {
     const p = ALL_STOCKS[i].pos
-    // Tight markets need less energy per stock at globe scale, never a different hue.
-    spacing.setX(i,Math.min(1,Math.pow(ALL_STOCKS[i].m.scale/.55,.86)))
     lightPos[i * 3] = p.x
     lightPos[i * 3 + 1] = p.y
     lightPos[i * 3 + 2] = p.z
@@ -63,19 +60,18 @@ export function createLights(
   const lightSizeAttr = new THREE.BufferAttribute(lightSize, 1)
   const lightAlphaAttr = new THREE.BufferAttribute(lightAlpha, 1)
   lightsGeo.setAttribute('aColor', lightColAttr)
-  lightsGeo.setAttribute('aSpacing', spacing)
   lightsGeo.setAttribute('aSize', lightSizeAttr)
   lightsGeo.setAttribute('aAlpha', lightAlphaAttr)
   lightsGeo.setAttribute('aSeed', new THREE.BufferAttribute(lightSeed, 1))
 
+  // Paint the larger discs last so their outlines survive small-cap clusters.
+  const order = new THREE.BufferAttribute(new Uint32Array(TOTAL_STOCKS), 1)
+  lightsGeo.setIndex(order)
   const lightUniforms = {
-    uOverview: { value: 0 },
-    uFiltered: { value: 0 },
-    uTime: { value: 0 },
+    uDensityScale: { value: 1 },
+    uReveal: { value: 1 },
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
     uViewHeight: { value: window.innerHeight || 800 },
-    uFocus: { value: 0 },
-    uFocusPosition: { value: new V() },
   }
 
   const lightsMat = new THREE.ShaderMaterial({
@@ -148,9 +144,6 @@ export function createLights(
     }
   }
   function sync(state: Highlight, observed: Stock | null) {
-    lightUniforms.uFiltered.value = Number(state.spotlight !== 'all')
-    lightUniforms.uFocus.value = Number(!!observed)
-    if (observed) lightUniforms.uFocusPosition.value.copy(observed.pos)
     const pos = new THREE.Color(quoteColor(1, state.cnColors))
     const neg = new THREE.Color(quoteColor(-1, state.cnColors))
     const neutral = new THREE.Color(quoteColor(0, state.cnColors))
@@ -171,7 +164,7 @@ export function createLights(
       s.active = matchesSpotlight(s, state)
       const lit = direction(s.pct)
       const lum = getNightLuminance(s, state)
-      const size = getCapSize(s, s === observed)
+      const size = getCapSize(s)
       lightColAttr.setXYZ(i, lit.r, lit.g, lit.b)
       lightAlphaAttr.setX(i, lum)
       lightSizeAttr.setX(i, size)
@@ -190,15 +183,41 @@ export function createLights(
     )
     const neighbors = observed
       ? observed.c.items
-          .filter((s) => s !== observed && (s.active || (state.spotlight === 'all' && (s.tier > 1 || s.turnover > 18))))
+          .filter(
+            (s) =>
+              s !== observed &&
+              (s.active || (state.spotlight === 'all' && (s.tier > 1 || s.turnover > 18))),
+          )
           .sort((a, b) => a.pos.distanceToSquared(observed.pos) - b.pos.distanceToSquared(observed.pos))
           .slice(0, 80)
       : []
-    return { extra: customWatch.concat(candidates), hasWatch: customWatch.length > 0, neighbors }
+    // Rank once per snapshot/filter change, never in the render loop.
+    const priority = (s: Stock) => (s === observed ? 2 : Number(state.spotlight === 'all' || s.active))
+    const ranked = ALL_STOCKS.slice().sort(
+      (a, b) => priority(a) - priority(b) || a.marketCapUsd - b.marketCapUsd,
+    )
+    ranked.forEach((s, i) => order.setX(i, s.idx))
+    order.needsUpdate = true
+    const leaders: Stock[] = []
+    const counts = new Map<string, number>()
+    for (const s of ranked.reverse()) {
+      if (s.missing || (state.spotlight !== 'all' && !s.active)) continue
+      const n = counts.get(s.m.id) ?? 0
+      if (n >= 4 && !s.isWatch) continue
+      counts.set(s.m.id, n + 1)
+      leaders.push(s)
+    }
+    leaders.sort((a, b) => Number(b.isWatch) - Number(a.isWatch))
+    return {
+      extra: customWatch.concat(candidates),
+      hasWatch: customWatch.length > 0,
+      neighbors,
+      leaders,
+    }
   }
-  function animate(t: number, z: number, all: boolean) {
-    lightUniforms.uTime.value = t
-    lightUniforms.uOverview.value = all ? smooth(160, 365, z) : 0
+  function animate(reveal: number, z: number, all: boolean) {
+    lightUniforms.uReveal.value = reveal
+    lightUniforms.uDensityScale.value = all ? 1 - 0.26 * smooth(115, 360, z) : 1
   }
   function dispose() {
     const geometries = new Set<THREE.BufferGeometry>()

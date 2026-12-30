@@ -64,7 +64,6 @@ export function marketDisplayName(id: string, zhName: string, locale: Locale): s
   return locale === 'en' ? MARKET_EN[id] || zhName : zhName
 }
 
-
 const STOCK_ZH_BY_CODE: Record<string, string> = {
   '600519': '贵州茅台',
   '300750': '宁德时代',
@@ -138,10 +137,13 @@ export function stockDisplayName(code: string, rawName: string, locale: Locale):
 export const messages = {
   zh: {
     brand: '股票星球',
-    launchSubtitle: '正在点亮全球 36 个市场…',
-    launchAligning: '正在校准轨道视角…',
+    stockLabels: '股票标注',
+    labelModes: { auto: '智能', code: '代码', name: '简称', dots: '纯点' },
+    sizeKey: '大小看市值',
+    lightKey: '亮度看涨跌幅度',
+    skipIntro: '跳过',
     launchSynced: (markets: number, stocks: number) =>
-      `已接入 ${markets} 个市场 · ${stocks.toLocaleString()} 只标的`,
+      `${markets} 个市场 · ${stocks.toLocaleString()} 只股票`,
     badgeSyncing: (p: number, t: number) => `同步中 ${p}/${t}`,
     badgeLive: '全球行情',
     badgeLoading: '行情加载中',
@@ -151,7 +153,8 @@ export const messages = {
     delayed: (n: number) => `${n} 市场延迟`,
     profileLink: '52JDK 的 GitHub 主页',
     repoLink: 'GitHub 项目仓库 52JDK/stock-planet',
-    helpGlobe: '每个行情点代表一只股票，红绿表示涨跌，灰色表示平盘。放大后悬停查看代码和涨跌幅，点击或轻触查看详情。缺少总部资料时按地区或行业估算位置。可在「图层」中切换到行业聚落。',
+    helpGlobe:
+      '每个行情点代表一只股票，市值越大点越大，缺市值时用最小点。涨跌幅绝对值越大越亮，红绿表示涨跌，灰色表示平盘。放大后悬停查看代码和涨跌幅，点击或轻触查看详情。缺少总部资料时按地区或行业估算位置。可在「图层」中切换到行业聚落。',
     dataSources: '行情来自新浪财经、Yahoo Finance，可能延迟或缺失。',
     credits: '致谢与数据来源',
     creditsPath: '#致谢与数据来源',
@@ -288,10 +291,13 @@ export const messages = {
   },
   en: {
     brand: 'Stock Planet',
-    launchSubtitle: 'Illuminating 36 global markets…',
-    launchAligning: 'Aligning orbital view…',
+    stockLabels: 'Stock labels',
+    labelModes: { auto: 'Auto', code: 'Ticker', name: 'Name', dots: 'Dots' },
+    sizeKey: 'Size by cap',
+    lightKey: 'Light by |% change|',
+    skipIntro: 'Skip',
     launchSynced: (markets: number, stocks: number) =>
-      `${markets} markets · ${stocks.toLocaleString()} equities live`,
+      `${markets} markets · ${stocks.toLocaleString()} stocks`,
     badgeSyncing: (p: number, t: number) => `Syncing ${p}/${t}`,
     badgeLive: 'Live Markets',
     badgeLoading: 'Loading',
@@ -301,7 +307,8 @@ export const messages = {
     delayed: (n: number) => `${n} delayed`,
     profileLink: '52JDK on GitHub',
     repoLink: 'GitHub repository 52JDK/stock-planet',
-    helpGlobe: 'Each market dot represents one stock. Zoom in and hover for its ticker and price change. Click or tap for details. Missing headquarters locations are approximated by region or sector. Switch to industry clusters in Layers.',
+    helpGlobe:
+      'Larger dots mean larger market caps. Missing caps use the smallest dot. Brighter dots mean larger absolute percentage moves. Zoom in and hover for its ticker and price change. Click or tap for details. Missing headquarters locations are approximated by region or sector. Switch to industry clusters in Layers.',
     dataSources: 'Quotes from Sina Finance and Yahoo Finance may be delayed or incomplete.',
     credits: 'Credits and data sources',
     creditsPath: '/blob/main/README.en.md#acknowledgements-and-data-sources',

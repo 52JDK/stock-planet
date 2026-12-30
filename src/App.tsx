@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
+import { introDuration } from './engine/dawn'
 import { createPlanet, type Planet } from './engine/planet'
 import { createEmptyUniverse, toggleWatchKey } from './market/universe'
 import { ProjectLinks } from './hud/ProjectLinks'
@@ -53,48 +54,27 @@ export default function App() {
   const timer = useRef<number>(0)
   const watchKeys = useRef<Set<string> | null>(savedWatch)
   const [failure, setFailure] = useState(false)
-  const [launched, setLaunched] = useState(false)
-  const [launchProgress, setLaunchProgress] = useState(0)
-  const [minIntroDone, setMinIntroDone] = useState(() => store.getState().calm)
+  const [duration] = useState(() => introDuration(store.getState().calm))
+  const [launched, setLaunched] = useState(duration === 0)
 
   useEffect(() => {
-    if (state.calm) {
-      setLaunchProgress(100)
-      setMinIntroDone(true)
-      const id = window.setTimeout(() => setLaunched(true), 180)
-      return () => window.clearTimeout(id)
+    if (launched || failure) return
+    const skip = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.isComposing ||
+        (event.key.length > 1 && !['Enter', 'Escape', 'Tab'].includes(event.key))
+      )
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      engine.current?.skipIntro()
     }
-    const duration = 2500
-    const start = performance.now()
-    let raf = 0
-    const tick = (now: number) => {
-      const elapsed = now - start
-      const tNorm = Math.min(1, elapsed / duration)
-      // Smooth ease-out curve that holds around 96% until live quotes or max timeout arrives
-      const eased = 1 - Math.pow(1 - tNorm, 2.6)
-      setLaunchProgress(Math.round(eased * 100))
-      if (tNorm < 1) {
-        raf = requestAnimationFrame(tick)
-      } else {
-        setMinIntroDone(true)
-      }
-    }
-    raf = requestAnimationFrame(tick)
-    const fallback = window.setTimeout(() => setLaunched(true), 3400)
-    return () => {
-      cancelAnimationFrame(raf)
-      window.clearTimeout(fallback)
-    }
-  }, [state.calm])
-
-  useEffect(() => {
-    if (!minIntroDone) return
-    if (feed.status === 'live' || feed.status === 'offline') {
-      setLaunchProgress(100)
-      const id = window.setTimeout(() => setLaunched(true), 180)
-      return () => window.clearTimeout(id)
-    }
-  }, [minIntroDone, feed.status])
+    window.addEventListener('keydown', skip, true)
+    return () => window.removeEventListener('keydown', skip, true)
+  }, [launched, failure])
 
   useEffect(() => {
     document.title = messages[state.locale].brand
@@ -106,6 +86,18 @@ export default function App() {
     try {
       engine.current = createPlanet(
         {
+          intro: {
+            duration,
+            screen: el('#launch-screen'),
+            finish() {
+              setLaunched(true)
+              try {
+                localStorage.setItem('stock-planet:dawn', new Date().toDateString())
+              } catch {
+                /* private browsing */
+              }
+            },
+          },
           container: el('#canvas-container'),
           labelsLayer: el('#labels-layer'),
           altitude: el('#altitude-pill'),
@@ -132,7 +124,7 @@ export default function App() {
       engine.current?.dispose()
       engine.current = null
     }
-  }, [store, data, preference])
+  }, [store, data, preference, duration])
 
   useEffect(() => {
     let stopped = false
@@ -285,14 +277,17 @@ export default function App() {
     feed.populatedMarkets !== undefined &&
     feed.totalMarkets !== undefined &&
     feed.populatedMarkets < feed.totalMarkets
-  const warning = live && (feed.error ? t.retrying : feed.stale?.length ? t.delayed(feed.stale.length) : '')
-  const badge = warning || (syncing
-    ? t.badgeSyncing(feed.populatedMarkets!, feed.totalMarkets!)
-    : live
-      ? t.badgeLive
-      : feed.status === 'loading'
-        ? t.badgeLoading
-        : t.badgeOffline)
+  const warning =
+    live && (feed.error ? t.retrying : feed.stale?.length ? t.delayed(feed.stale.length) : '')
+  const badge =
+    warning ||
+    (syncing
+      ? t.badgeSyncing(feed.populatedMarkets!, feed.totalMarkets!)
+      : live
+        ? t.badgeLive
+        : feed.status === 'loading'
+          ? t.badgeLoading
+          : t.badgeOffline)
   const badgeTitle = live
     ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.stale?.length ? ` · ${t.staleHint} · ${feed.stale.join(', ')}` : ''}${feed.error ? ` · ${t.retrying}` : ''}`
     : feed.error || t.badgeOfflineHint
@@ -308,104 +303,27 @@ export default function App() {
       <div id="canvas-container" />
       <div id="labels-layer" />
       <div id="veil" />
-      <div id="launch-screen" className={launched ? 'is-ready' : ''} aria-hidden={launched}>
-        <div className="launch-content">
-          <div className="launch-eclipse" aria-hidden="true">
-            <svg viewBox="0 0 200 200" className="launch-eclipse-svg">
-              <defs>
-                <linearGradient
-                  id="launchArcGrad"
-                  gradientUnits="userSpaceOnUse"
-                  x1="56"
-                  y1="32"
-                  x2="156"
-                  y2="162"
-                >
-                  <stop offset="0%" stopColor="#1e6dff" stopOpacity="0.18" />
-                  <stop offset="22%" stopColor="#4cc2ff" stopOpacity="0.92" />
-                  <stop offset="46%" stopColor="#fff9ec" stopOpacity="1" />
-                  <stop offset="68%" stopColor="#ffb347" stopOpacity="0.96" />
-                  <stop offset="88%" stopColor="#38bdf8" stopOpacity="0.72" />
-                  <stop offset="100%" stopColor="#1d4ed8" stopOpacity="0.12" />
-                </linearGradient>
-                <radialGradient id="launchSunFlare" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-                  <stop offset="16%" stopColor="#ffe7ba" stopOpacity="0.62" />
-                  <stop offset="42%" stopColor="#ffa93a" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="#ff9a2e" stopOpacity="0" />
-                </radialGradient>
-                <filter id="launchArcGlow" x="-40%" y="-40%" width="180%" height="180%">
-                  <feGaussianBlur stdDeviation="3.8" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-              {/* Subtle 360-degree dark-side orbital ring */}
-              <circle
-                cx="100"
-                cy="100"
-                r="68"
-                fill="#000103"
-                stroke="rgba(56, 189, 248, 0.22)"
-                strokeWidth="0.9"
-              />
-              {/* Soft outer backlit aura tracing the sunrise limb */}
-              <circle
-                cx="100"
-                cy="100"
-                r="68"
-                fill="none"
-                stroke="url(#launchArcGrad)"
-                strokeWidth="3.0"
-                strokeLinecap="round"
-                pathLength="100"
-                transform="rotate(-118 100 100)"
-                filter="url(#launchArcGlow)"
-                className="launch-arc-glow"
-              />
-              {/* Razor-sharp incandescent sunrise rim */}
-              <circle
-                cx="100"
-                cy="100"
-                r="68"
-                fill="none"
-                stroke="url(#launchArcGrad)"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                pathLength="100"
-                transform="rotate(-118 100 100)"
-                className="launch-arc-core"
-              />
-              {/* Crisp 1:30 sunrise peak glint */}
-              <circle cx="148.1" cy="51.9" r="16" fill="url(#launchSunFlare)" className="launch-flare" />
-            </svg>
-          </div>
-          <div className="launch-eyebrow">
-            {state.locale === 'zh' ? 'STOCK PLANET' : 'GLOBAL MARKETS'}
-          </div>
-          <div className="launch-title">{t.brand}</div>
-          <div className="launch-progress-wrap">
-            <div className="launch-horizon" aria-hidden="true">
-              <span
-                className="launch-fill"
-                style={{ width: `${Math.min(100, Math.max(4, launchProgress))}%` }}
-              />
-            </div>
-            <div className="launch-meta">
-              <span className="launch-sub">
-                {launchProgress < 36
-                  ? t.launchAligning
-                  : live && launchProgress >= 78 && data.stocks.length > 0
-                    ? t.launchSynced(feed.populatedMarkets ?? data.markets.length, data.stocks.length)
-                    : t.launchSubtitle}
-              </span>
-              <span className="launch-pct">{String(launchProgress).padStart(2, '0')}%</span>
-            </div>
-          </div>
-        </div>
-      </div>
+      <button
+        id="launch-screen"
+        type="button"
+        hidden={launched}
+        onClick={() => engine.current?.skipIntro()}
+      >
+        <span className="launch-content">
+          <span className="launch-title">{t.brand}</span>
+          {state.locale === 'zh' && <span className="launch-wordmark">STOCK PLANET</span>}
+          <span className="launch-meta">
+            {live && data.stocks.length > 0
+              ? t.launchSynced(feed.populatedMarkets ?? 0, data.stocks.length)
+              : feed.status === 'loading'
+                ? t.marketSyncing
+                : t.badgeOffline}
+          </span>
+        </span>
+        <span className="launch-skip">
+          {t.skipIntro} <span aria-hidden="true">›</span>
+        </span>
+      </button>
       <header className="hud-chrome fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="hud-glass rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto">
           <span
@@ -498,6 +416,7 @@ export default function App() {
           />
         }
         onFly={(id) => engine.current?.nav.presetTo(id)}
+        onLabelMode={(labelMode) => store.setState({ labelMode })}
         onAction={action}
       />
       {state.spaceView && (

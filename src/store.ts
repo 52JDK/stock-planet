@@ -22,7 +22,10 @@ export function savedMotion() {
     return null
   }
 }
+export const labelModes = ['auto', 'code', 'name', 'dots'] as const
+export type LabelMode = (typeof labelModes)[number]
 export interface HUDState {
+  labelMode: LabelMode
   spotlight: Spotlight
   market: Market | null
   selected: Stock | null
@@ -43,6 +46,7 @@ export interface HUDState {
 }
 export function createHUDStore(calm: boolean, locale: Locale = loadLocale()) {
   return createStore<HUDState>(() => ({
+    labelMode: 'auto',
     spotlight: 'all',
     market: null,
     selected: null,

@@ -47,6 +47,9 @@ Explore 36 markets on a 3D globe by headquarters region or industry. Coverage va
 
 ## Controls
 
+- **Stock labels**: choose Auto, Ticker, Name or Dots in Layers. Auto prioritizes watchlist entries and large caps, using tickers for US stocks. Dot diameter uses a compressed cube-root scale of USD market cap with a minimum size for missing values. Brightness reflects absolute percentage change.
+
+- **Opening**: The orbital sunrise lasts 4.8 seconds on first visit, 2.6 seconds on subsequent days, and 0.9 seconds on repeat visits that day. Click or press Esc to skip. Append `?intro=full` to replay the full opening. Reduced motion skips it entirely.
 - **Rotate**: the space view auto-rotates. Horizontal flicks keep the axis fixed and add inertia; holding still brakes. Hold `Shift` while dragging for free rotation; press `4` to reset. Near the ground, dragging stops on release.
 - **Zoom and cameras**: scroll or pinch to zoom; `1` A-shares, `2` US, `3` Eurasia, `4` space. “卫星俯视 / 切到弧面” toggles between nadir and horizon views; zooming in settles into a true 90° nadir.
 - **Reading the globe**: click a market to fly in. Each red, green or grey dot represents a stock. Hover to see its ticker, change and name. Click or tap for details and zoom in to separate crowded points. Nearby labels dim but remain clickable.
@@ -176,7 +179,7 @@ Watchlist and motion preferences live in browser storage (separate for the file 
 | Backend & storage | Python 3.11+, SQLite (WAL mode) |
 | Quote & calendar libraries | [AKShare](https://github.com/akfamily/akshare) (MIT), [yfinance](https://github.com/ranaroussi/yfinance) (Apache-2.0), [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) (Apache-2.0) |
 | Build & hosting | Vite, Vitest, pnpm, GitHub Pages + GitHub Actions |
-| Map data | Natural Earth / world-atlas 110m coastlines |
+| Map data | Natural Earth 50m coastline and shaded relief, world-atlas 110m for placement |
 
 ## Project structure
 

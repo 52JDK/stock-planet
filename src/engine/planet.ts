@@ -4,11 +4,13 @@ import { createLights } from './lights'
 import { createNavigation } from './camera'
 import { createLabels, type Bounds } from './labels'
 import { bindGestures } from './gestures'
-import { clamp } from './geo'
+import { dawnFrame } from './dawn'
+import { R, clamp } from './geo'
 import type { Universe } from '../market/types'
 import type { HUDStore, HUDState } from '../store'
 
 export interface PlanetElements extends Bounds {
+  intro: { duration: number; screen: HTMLElement; finish: () => void }
   container: HTMLElement
   labelsLayer: HTMLElement
   veil: HTMLElement
@@ -70,6 +72,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
 
     lights = createLights(scene, data)
     lights.lightUniforms.uPixelRatio.value = pixelRatio
+    lights.lightUniforms.uViewHeight.value = height
     overlay = createLabels(camera, labelsLayer, data, lights, nav, elements)
     overlay.resize(width, height)
     gestureController = new AbortController()
@@ -88,7 +91,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
   function resize() {
     width = innerWidth
     height = innerHeight
-    pixelRatio = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(3400000 / (width * height))))
+    pixelRatio = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(5500000 / (width * height))))
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(pixelRatio)
@@ -116,6 +119,15 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     }
   })
 
+  const { intro } = elements
+  let start: number | undefined
+  let opening = intro.duration > 0
+  function skipIntro() {
+    if (!opening) return
+    opening = false
+    camera.clearViewOffset()
+    intro.finish()
+  }
   let prev = performance.now(),
     visualTime = 0,
     frame = 0
@@ -125,7 +137,28 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     const state = store.getState()
     if (!state.calm) visualTime += dt
     nav.updateCamera(t, dt)
-    lights.animate(visualTime, nav.viewDepth, state.spotlight === 'all')
+    start ??= t
+    if (opening && (state.calm || t - start >= intro.duration)) skipIntro()
+    const dawn = opening ? dawnFrame((t - start) / intro.duration, intro.duration < 1200) : undefined
+    if (dawn) {
+      // Frame the horizon off-axis, then converge on the live navigation pose.
+      const distance = camera.position.length()
+      const focal = camera.projectionMatrix.elements[5]
+      const fill = (focal * R) / Math.sqrt(distance * distance - R * R)
+      const framed = fill + (1.34 - fill) * dawn.close - Math.max(0, fill - 0.63) * dawn.lift
+      camera.position.setLength(R * Math.hypot(1, focal / framed))
+      camera.setViewOffset(
+        width,
+        height,
+        0,
+        height * (-0.54 * dawn.close + 0.082 * dawn.lift),
+        width,
+        height,
+      )
+      camera.updateMatrixWorld()
+      intro.screen.style.setProperty('--title', String(dawn.title))
+    }
+    lights.animate(dawn?.stocks ?? 1, nav.viewDepth, state.spotlight === 'all')
     const farView = earth.update(
       camera,
       nav.viewDepth,
@@ -134,6 +167,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
       nav.cam.overhead,
       visualTime,
       state.calm,
+      dawn,
     )
     const showSectorRoutes =
       state.rotation && !(state.geoLayout && (state.market?.geoHubs.length ?? 0) > 0)
@@ -146,7 +180,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
       !!state.selected,
       state.market,
     )
-    overlay.labels(visualTime, dt, state, candidates)
+    if (!opening) overlay.labels(visualTime, dt, state, candidates)
     renderer.render(scene, camera)
     frame = requestAnimationFrame(animate)
   }
@@ -185,5 +219,5 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     renderer.domElement.remove()
     labelsLayer.replaceChildren()
   }
-  return { nav, rebuild, dispose }
+  return { nav, rebuild, dispose, skipIntro }
 }
