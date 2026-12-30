@@ -8,6 +8,9 @@ uniform float uReveal, uDensityScale;
 uniform float uPixelRatio;
 uniform float uViewHeight;
 varying float vCoverage;
+varying float vIntensity;
+varying float vRadius;
+varying float vExtent;
 
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.);
@@ -30,7 +33,8 @@ void main() {
   // Match relative luminance in linear RGB. Past the saturated hue's limit
   // add white, rather than clipping red while green continues to brighten.
   float source = dot(aColor, vec3(.2126,.7152,.0722));
-  float target = .45 * aAlpha * aAlpha;
+  vIntensity = smoothstep(.24, 1., aAlpha);
+  float target = .014 + .46 * pow(aAlpha, 2.6);
   vColor = target <= source ? aColor * (target / max(source,.001))
                            : mix(aColor, vec3(1.), (target-source)/max(.001,1.-source));
   vCoverage = mix(1., smoothstep(.015, .42, viewCos), vDistant);
@@ -44,4 +48,9 @@ void main() {
     gl_PointSize *= 1. + 1.9 * spark * (1. - spark);
   }
   gl_Position = projectionMatrix * mv;
+
+  // Keep the market-cap radius independent of the padding for optical effects.
+  vRadius = gl_PointSize / uPixelRatio * mix(.31, .14, vDistant);
+  vExtent = vRadius + mix(2., 8., vIntensity) * mix(1., .55, vDistant);
+  gl_PointSize = 2. * vExtent * uPixelRatio;
 }
