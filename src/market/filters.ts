@@ -1,4 +1,5 @@
 import type { Stock, Spotlight, Target, Universe } from './types'
+import { marketDisplayName } from '../i18n'
 export interface Highlight {
   cnColors: boolean
   spotlight: Spotlight
@@ -69,7 +70,13 @@ export function marketAlias(id: string) {
 export function searchTargets({ stocks, markets }: Universe, query: string): Target[] {
   const q = query.trim().toLowerCase()
   const fits = (s: string) => s.toLowerCase().includes(q)
-  const regions = markets.filter((m) => fits(m.name) || fits(m.id) || fits(marketAlias(m.id)))
+  const regions = markets.filter(
+    (m) =>
+      fits(m.name) ||
+      fits(m.id) ||
+      fits(marketAlias(m.id)) ||
+      fits(marketDisplayName(m.id, m.name, 'en')),
+  )
   if (!q) return regions
   let hits = stocks.filter(
     (s) => fits(s.name) || fits(s.code) || fits(s.sector) || fits(s.hq || ''),

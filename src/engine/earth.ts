@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import { R, ll, hash, smooth } from './geo'
 import type { Market } from '../market/types'
 import land from './land-110m.json'
+import { createSpaceEvents } from './spaceEvents'
 const { sin, cos, PI, abs, min, exp } = Math
 export function createEarth(scene: THREE.Scene, markets: Market[]) {
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
@@ -25,19 +26,13 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
   const starBrightness = new Float32Array(STAR_COUNT + DUST_COUNT)
   // A tilted galactic band gives the sky depth instead of uniform salt-and-pepper noise.
   const gaze = ll(104, 28).normalize()
-  const galaxyAxis = ll(194, 0)
-    .normalize()
-    .addScaledVector(gaze, 0.26)
-    .normalize()
-  const galaxyEast = gaze
-    .clone()
-    .addScaledVector(galaxyAxis, -gaze.dot(galaxyAxis))
-    .normalize()
+  const galaxyAxis = ll(194, 0).normalize().addScaledVector(gaze, 0.26).normalize()
+  const galaxyEast = gaze.clone().addScaledVector(galaxyAxis, -gaze.dot(galaxyAxis)).normalize()
   const galaxyNorth = new THREE.Vector3().crossVectors(galaxyAxis, galaxyEast).normalize()
   // Cool blue-white, ivory, pale gold and a trace of mint. Kept desaturated so the
   // background never competes with the red/green market lights.
   const temps: [number, number, number][] = [
-    [0.70, 0.82, 0.98],
+    [0.7, 0.82, 0.98],
     [0.86, 0.92, 0.99],
     [0.96, 0.94, 0.88],
     [1.0, 0.86, 0.69],
@@ -64,7 +59,7 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
       z = (z / length) * SKY_R
       const fine = hash(k * 23 + 5)
       starSize[i] = fine < 0.65 ? 1.0 : 4.2 + fine * 1.8
-      starBrightness[i] = 0.20 + hash(k * 41 + 29) ** 2 * 0.35
+      starBrightness[i] = 0.2 + hash(k * 41 + 29) ** 2 * 0.35
     } else {
       const a = hash(i * 7 + 1) * 2 * PI
       const b = Math.acos(hash(i * 11 + 3) * 2 - 1)
@@ -74,11 +69,7 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
       const power = hash(i * 19 + 11)
       const rare = hash(i * 31 + 23)
       starSize[i] =
-        rare < 0.42
-          ? 1.0
-          : rare < 0.93
-            ? 5.0 + power * 2.2
-            : 8.0 + ((rare - 0.93) / 0.07) * 3.2
+        rare < 0.42 ? 1.0 : rare < 0.93 ? 5.0 + power * 2.2 : 8.0 + ((rare - 0.93) / 0.07) * 3.2
       starBrightness[i] = 0.46 + 0.54 * power ** 1.6
     }
     starPos[i * 3] = x
@@ -97,6 +88,7 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
   const starUniforms = {
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
     uFade: { value: 0.9 },
+    uTime: { value: 0 },
   }
   const stars = new THREE.Points(
     starGeo,
@@ -237,12 +229,12 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
     orbit: { value: 0 },
     overhead: { value: 0 },
     day: { value: 0 },
-    cityPalette:{value:1},
+    cityPalette: { value: 1 },
     sun: { value: ll(65, 12) },
   }
   const glslVertex = surfaceVertex
   add(
-    new THREE.SphereGeometry(R, 320, 192),
+    new THREE.SphereGeometry(R, 128, 96),
     new THREE.ShaderMaterial({
       uniforms: uniform,
       vertexShader: glslVertex,
@@ -250,7 +242,7 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
     }),
   )
   add(
-    new THREE.SphereGeometry(R + 52, 224, 160),
+    new THREE.SphereGeometry(R + 52, 96, 64),
     new THREE.ShaderMaterial({
       uniforms: uniform,
       vertexShader: glslVertex,
@@ -263,20 +255,38 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
   )
   // The camera orbits the market sphere. Anchor the sky to its first
   // orientation so a globe drag does not also whip the star field around.
+  const spaceEvents = createSpaceEvents(scene)
+  const skyTarget = new THREE.Quaternion()
+  const skyIdentity = new THREE.Quaternion()
   let skyBasis: THREE.Quaternion | undefined
   let lastSunUpdate = -1
   function setPixelRatio(ratio: number) {
     starUniforms.uPixelRatio.value = ratio
+    spaceEvents.setPixelRatio(ratio)
   }
-  function update(camera: THREE.Camera, z: number, daylight: boolean, dt: number, cnColors: boolean, overhead: number) {
-    uniform.cityPalette.value=cnColors?1:-1
+  function update(
+    camera: THREE.Camera,
+    z: number,
+    daylight: boolean,
+    dt: number,
+    cnColors: boolean,
+    overhead: number,
+    visualTime = 0,
+    calm = false,
+  ) {
+    uniform.cityPalette.value = cnColors ? 1 : -1
     stars.position.copy(camera.position)
     skyBasis ??= camera.quaternion.clone().invert()
-    stars.quaternion.copy(camera.quaternion).multiply(skyBasis)
+    // Subtle cosmic parallax instead of rigidly pasting stars to the camera.
+    skyTarget.copy(camera.quaternion).multiply(skyBasis)
+    stars.quaternion.copy(skyIdentity).slerp(skyTarget, 0.35)
     uniform.farView.value = smooth(49, 210, z)
     uniform.orbit.value = smooth(170, 405, z)
+    const deepSpace = smooth(430, 680, z)
     uniform.overhead.value = overhead * (1 - smooth(70, 200, z))
-    starUniforms.uFade.value = 0.90 - 0.49 * uniform.orbit.value
+    starUniforms.uFade.value = 0.9 - 0.49 * uniform.orbit.value + 0.35 * deepSpace
+    starUniforms.uTime.value = visualTime
+    spaceEvents.update(camera, dt, uniform.farView.value, uniform.orbit.value, calm, deepSpace)
     const second = Math.floor(Date.now() / 1000)
     if (daylight && second !== lastSunUpdate) {
       lastSunUpdate = second

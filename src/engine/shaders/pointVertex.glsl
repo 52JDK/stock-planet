@@ -26,6 +26,11 @@ void main() {
   float width = mix(nearSize, 1.85 + aSize * 0.58, k);
   gl_PointSize = uPixelRatio * width * (1.+vGlow*1.5) * mix(1.,1.8,vDefocus);
   float viewCos = dot(normalize(position),normalize(cameraPosition-position));
+  if (viewCos < -0.04) {
+    gl_PointSize = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float limbFade = mix(1.,smoothstep(.015,.42,viewCos),k);
   vAlpha = aAlpha*mix(twinkle,.58,k)*mix(1.,aSpacing,uOverview)*limbFade;
   gl_Position = projectionMatrix*mv;

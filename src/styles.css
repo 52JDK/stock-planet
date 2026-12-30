@@ -58,9 +58,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.02em;
   color: #f8fafc;
-  background: rgba(3, 8, 18, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(4, 11, 24, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.65);
   white-space: nowrap;
@@ -210,18 +208,23 @@ input:focus-visible {
   pointer-events: none;
 }
 .beacon-tag,
+.lod-tag,
+.metro-label {
+  left: 0;
+  top: 0;
+  will-change: transform, opacity;
+}
+.beacon-tag,
 .lod-tag {
   line-height: 1.5;
   transition:
     opacity 0.18s,
     background 0.2s,
     border-color 0.15s;
-  transform: translate(-50%, -50%);
   font-variant-numeric: tabular-nums;
 }
 .beacon-tag:hover,
 .lod-tag:hover {
-  transform: translate(-50%, -50%);
   background: #0b263bef;
   color: white;
 }
@@ -949,4 +952,18 @@ nav,
     padding-inline: 3px;
     white-space: nowrap;
   }
+}
+
+.hud-chrome {
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease;
+}
+[data-space-view='true'] .hud-chrome {
+  opacity: 0;
+  pointer-events: none !important;
+  transform: translateY(-6px);
+}
+[data-space-view='true'] footer.hud-chrome {
+  transform: translate(-50%, 10px);
 }

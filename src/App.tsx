@@ -11,18 +11,14 @@ import {
   type LiveSnapshot,
 } from './market/live'
 import { createHUDStore, loadWatch, motionKey, savedMotion, watchKey } from './store'
+import { messages, saveLocale, type Locale } from './i18n'
 import { Watchlist, type WatchMode } from './hud/Watchlist'
 import { marketBreadth } from './market/summary'
 import { Search } from './hud/Search'
 import { Inspector } from './hud/Inspector'
 import { Dock, type Action } from './hud/Dock'
 
-const spots = [
-  ['all', '全景夜灯'],
-  ['leader', '核心龙头'],
-  ['surge', '大涨异动'],
-  ['inflow', '成交活跃'],
-] as const
+const spotKeys = ['all', 'leader', 'surge', 'inflow'] as const
 
 function setup() {
   const preference = matchMedia('(prefers-reduced-motion: reduce)')
@@ -40,6 +36,7 @@ function setup() {
 export default function App() {
   const [{ preference, store, data, initialMode, savedWatch }] = useState(setup)
   const state = useStore(store)
+  const t = messages[state.locale]
   const [feed, setFeed] = useState<FeedState>({ status: 'loading' })
   const [watchMode, setWatchMode] = useState<WatchMode>(initialMode)
   const [overviewOpen, setOverviewOpen] = useState(true)
@@ -55,6 +52,11 @@ export default function App() {
   const timer = useRef<number>(0)
   const watchKeys = useRef<Set<string> | null>(savedWatch)
   const [failure, setFailure] = useState(false)
+
+  useEffect(() => {
+    document.title = messages[state.locale].brand
+    document.documentElement.lang = state.locale === 'zh' ? 'zh-CN' : 'en'
+  }, [state.locale])
 
   useEffect(() => {
     const el = (selector: string) => root.current!.querySelector<HTMLElement>(selector)!
@@ -73,7 +75,7 @@ export default function App() {
         store,
       )
     } catch (error) {
-      console.error('无法初始化股票星球', error)
+      console.error('Failed to initialize Stock Planet', error)
       setFailure(true)
       return
     }
@@ -100,7 +102,6 @@ export default function App() {
           signal: controller.signal,
           cache: useStaticSnapshot ? 'no-cache' : 'no-store',
         })
-        // In local `pnpm preview` without a bundled snapshot.json, fall back to localhost API.
         if (
           !response.ok &&
           useStaticSnapshot &&
@@ -113,7 +114,10 @@ export default function App() {
           })
         }
         if (!response.ok) {
-          let detail = response.status === 503 ? '正在初始化全球真实行情库，请稍候' : `HTTP ${response.status}`
+          let detail =
+            response.status === 503
+              ? messages[store.getState().locale].marketSyncing
+              : `HTTP ${response.status}`
           try {
             const payload = (await response.json()) as { error?: string }
             if (payload.error) detail = payload.error
@@ -147,9 +151,7 @@ export default function App() {
         if (stopped || (error instanceof DOMException && error.name === 'AbortError')) return
         const message = String((error as Error).message || error)
         setFeed((prev) =>
-          prev.status === 'live'
-            ? { ...prev, error: message }
-            : { status: 'offline', error: message },
+          prev.status === 'live' ? { ...prev, error: message } : { status: 'offline', error: message },
         )
         pollTimer = window.setTimeout(() => void loadSnapshot(), 3_000)
       }
@@ -170,6 +172,11 @@ export default function App() {
   function refresh() {
     store.setState((s) => ({ revision: s.revision + 1 }))
   }
+  function toggleLocale() {
+    const next: Locale = state.locale === 'zh' ? 'en' : 'zh'
+    saveLocale(next)
+    store.setState({ locale: next })
+  }
   function toggleWatch() {
     const stock = state.selected
     if (!stock) return
@@ -182,10 +189,10 @@ export default function App() {
     try {
       localStorage.setItem(watchKey, JSON.stringify(keys))
       setWatchMode('local')
-      notify(stock.isWatch ? '已加入自选 · 仅保存在此浏览器' : '已从自选移除')
+      notify(stock.isWatch ? t.toastAddedWatch : t.toastRemovedWatch)
     } catch {
       setWatchMode('session')
-      notify('自选只在本次打开期间保留')
+      notify(t.toastWatchSession)
     }
     refresh()
   }
@@ -207,19 +214,19 @@ export default function App() {
       } catch {
         /* In-memory preference still applies */
       }
-      notify(next ? '已减弱动效 · 光效静止，机位直接切换' : '标准动效 · 全景自动旋转')
+      notify(next ? t.toastCalmOn : t.toastCalmOff)
       return
     }
     store.setState({ [key]: next })
-    if (key === 'geoLayout') notify(next ? '总部地理 · 按公司总部城市定位' : '行业聚落 · 按板块分组展示')
-    if (key === 'rotation' && next) notify('蓝色低空航线 · 板块轮动示意')
-    if (key === 'cross' && next) notify('紫色航线 · 产业链 / 跨市场联动，非资金转移')
+    if (key === 'geoLayout') notify(next ? t.toastGeoOn : t.toastGeoOff)
+    if (key === 'rotation' && next) notify(t.toastRotation)
+    if (key === 'cross' && next) notify(t.toastCross)
   }
 
   if (failure)
     return (
       <p role="alert" className="p-6">
-        无法启动地球。请检查浏览器是否支持 WebGL 和硬件加速，然后刷新页面。
+        {t.webglError}
       </p>
     )
 
@@ -235,25 +242,30 @@ export default function App() {
     feed.totalMarkets !== undefined &&
     feed.populatedMarkets < feed.totalMarkets
   const badge = syncing
-    ? `同步中 ${feed.populatedMarkets}/${feed.totalMarkets}`
+    ? t.badgeSyncing(feed.populatedMarkets!, feed.totalMarkets!)
     : live
-      ? '全球行情'
+      ? t.badgeLive
       : feed.status === 'loading'
-        ? '行情加载中'
-        : '服务离线'
+        ? t.badgeLoading
+        : t.badgeOffline
   const badgeTitle = live
-    ? `${feed.source} · ${data.stocks.length.toLocaleString()} 只 · ${new Date(feed.asOf || Date.now()).toLocaleTimeString('zh-CN', { hour12: false })}${feed.error ? ' · 正在重试' : ''}`
-    : feed.error || '正在连接本地行情库（请运行 pnpm api）'
+    ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleTimeString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.error ? ` · ${t.retrying}` : ''}`
+    : feed.error || t.badgeOfflineHint
 
   return (
-    <div ref={root} className={state.calm ? 'calm' : ''} style={colors}>
+    <div
+      ref={root}
+      className={state.calm ? 'calm' : ''}
+      data-space-view={state.spaceView ? 'true' : undefined}
+      style={colors}
+    >
       <div id="canvas-container" />
       <div id="labels-layer" />
       <div id="veil" />
-      <header className="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <header className="hud-chrome fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="hud-glass rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto">
           <span className="w-2 h-2 rounded-full bg-rose-400 live-dot"></span>
-          <span className="text-xs font-semibold tracking-wider text-white">股票星球</span>
+          <span className="text-xs font-semibold tracking-wider text-white">{t.brand}</span>
           <span
             title={badgeTitle}
             className="text-[9px] px-1.5 py-0.5 rounded-full bg-slate-800/80 text-slate-300 border border-slate-700/60"
@@ -269,9 +281,9 @@ export default function App() {
 
         <nav
           className="hud-glass rounded-full p-1 flex items-center gap-0.5 pointer-events-auto"
-          aria-label="聚光灯"
+          aria-label={t.spotLabel}
         >
-          {spots.map(([key, name]) => (
+          {spotKeys.map((key) => (
             <button
               key={key}
               data-spot={key}
@@ -282,10 +294,11 @@ export default function App() {
               }
               onClick={() => store.setState({ spotlight: key })}
             >
-              {name}
+              {t.spots[key]}
             </button>
           ))}
           <Watchlist
+            locale={state.locale}
             stocks={watched}
             mode={watchMode}
             active={state.spotlight === 'watchlist'}
@@ -295,7 +308,22 @@ export default function App() {
             onSelect={(s) => engine.current?.nav.go(s)}
           />
         </nav>
-        <Search data={data} onSelect={(target) => engine.current?.nav.go(target)} />
+        <div className="flex items-center gap-1.5 pointer-events-auto">
+          <button
+            type="button"
+            id="locale-btn"
+            onClick={toggleLocale}
+            title={t.languageLabel}
+            className="hud-glass rounded-full px-2.5 py-1.5 text-[10px] font-medium text-slate-200 hover:text-white hover:border-sky-400/60 transition-colors"
+          >
+            {state.locale === 'zh' ? 'EN' : '中文'}
+          </button>
+          <Search
+            locale={state.locale}
+            data={data}
+            onSelect={(target) => engine.current?.nav.go(target)}
+          />
+        </div>
       </header>
       <Dock
         state={state}
@@ -306,8 +334,10 @@ export default function App() {
         overviewOpen={overviewOpen}
         toggleOverview={() => setOverviewOpen((open) => !open)}
         onMarket={(m) => engine.current?.nav.go(m)}
+        onToggleLocale={toggleLocale}
         inspector={
           <Inspector
+            locale={state.locale}
             s={state.selected}
             market={overviewOpen ? state.market : null}
             feed={feed}
@@ -323,6 +353,18 @@ export default function App() {
         onFly={(id) => engine.current?.nav.presetTo(id)}
         onAction={action}
       />
+      {state.spaceView && (
+        <div className="space-view-pill hud-glass fixed bottom-5 left-1/2 -translate-x-1/2 z-30 rounded-full px-4 py-1.5 flex items-center gap-3 pointer-events-auto">
+          <span className="text-[11px] text-sky-200/90">{t.spaceBanner}</span>
+          <button
+            type="button"
+            onClick={() => engine.current?.nav.toggleSpaceView(false)}
+            className="dock-btn rounded-full px-2.5 py-0.5 text-[11px]"
+          >
+            {t.spaceBackBtn}
+          </button>
+        </div>
+      )}
       <div role="status" id="toast" className="hud-glass" hidden={!state.message}>
         {state.message}
       </div>

@@ -44,7 +44,7 @@ it('缩放在有限时间内停下，避免继续漂移', () => {
   tick(3000)
   const initial = nav.cam.z
   nav.zoom(1.1)
-  tick(170)
+  tick(420)
   const end = { ...nav.cam }
   expect(end.z).toBeCloseTo(initial * 1.1)
   tick(1000)
@@ -108,12 +108,12 @@ it('市场俯视拉近时平滑过渡到正俯视', () => {
   tick()
   const marketAngle = angle()
   nav.zoom(0.8)
-  tick(170)
+  tick(420)
   expect(angle()).toBeGreaterThan(marketAngle)
   expect(angle()).toBeLessThan(1)
   for (let step = 0; step < 4; step++) {
     nav.zoom(0.8)
-    tick(170)
+    tick(420)
   }
   expect(angle()).toBeCloseTo(1, 6)
 })
@@ -154,7 +154,7 @@ it('从太空连续缩放到近处默认以俯视浏览市场', () => {
   const { nav, tick, altitude } = scene(true)
   for (let step = 0; step < 10; step++) {
     nav.zoom(0.78)
-    tick(170)
+    tick(420)
   }
   expect(altitude.textContent).toContain('卫星俯视')
 })
@@ -284,7 +284,7 @@ it('市场全览覆盖所有行业中心，弧面仍用原来高度，手动拉�
   nav.presetTo('horizon')
   tick()
   nav.zoom(0.85)
-  tick(200)
+  tick(420)
   const z = nav.cam.z
   camera.aspect = 1.6
   nav.resize(1440, 900)

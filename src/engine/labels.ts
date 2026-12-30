@@ -5,8 +5,15 @@ import type { HUDState } from '../store'
 import type { Lights } from './lights'
 import type { Navigation } from './camera'
 import { R, clamp, smooth } from './geo'
+import { marketDisplayName } from '../i18n'
 const { abs, max } = Math
-export type Tag = HTMLButtonElement & { item?: Target | null; content?: string }
+export type Tag = HTMLButtonElement & {
+  item?: Target | null
+  content?: string
+  _tx?: string
+  _op?: string
+  _pe?: string
+}
 export interface Bounds {
   header: HTMLElement
   footer: HTMLElement
@@ -43,9 +50,6 @@ export function createLabels(
   window.addEventListener('pointercancel', clear, { signal })
   window.addEventListener('blur', clear, { signal })
   document.documentElement.addEventListener('pointerleave', clear, { signal })
-  function dispose() {
-    events.abort()
-  }
   let drewLines = false
   let labelOpacity = 1
   // Project labels in priority order. Use tangent-plane horizon to cull far side tags.
@@ -54,11 +58,45 @@ export function createLabels(
   labelsLayer.appendChild(lines)
   const ink = lines.getContext('2d')!,
     pool: Tag[] = [],
-    q = new V()
-  let W: number, H: number, topLimit: number, bottomLimit: number
+    q = new V(),
+    tmpVec = new V()
+  let W = 1,
+    H = 1,
+    topLimit = 56,
+    bottomLimit = 800,
+    drawerRect: DOMRect | null = null,
+    drawerWasHidden = true,
+    boundsDirty = true
+
+  function refreshBounds() {
+    topLimit = bounds.header.getBoundingClientRect().bottom + 6
+    bottomLimit = bounds.footer.getBoundingClientRect().top - 6
+    drawerWasHidden = bounds.drawer.hidden
+    drawerRect = !drawerWasHidden ? bounds.drawer.getBoundingClientRect() : null
+    boundsDirty = false
+  }
+
+  const ro =
+    typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          boundsDirty = true
+        })
+      : null
+  if (ro) {
+    ro.observe(bounds.header)
+    ro.observe(bounds.footer)
+    ro.observe(bounds.drawer)
+  }
+
+  function dispose() {
+    events.abort()
+    ro?.disconnect()
+  }
+
   function resize(width: number, height: number) {
     W = lines.width = width
     H = lines.height = height
+    boundsDirty = true
   }
   function project(p: V) {
     if (camera.position.dot(p) < R * R - 1) return
@@ -188,11 +226,22 @@ export function createLabels(
       }
       if (el.className !== cls) el.className = cls
       el.item = item
-      el.hidden = false
-      el.style.left = cx.toFixed(1) + 'px'
-      el.style.top = cy.toFixed(1) + 'px'
-      el.style.opacity = opacity.toFixed(2)
-      el.style.pointerEvents = item && opacity > 0.45 ? 'auto' : 'none'
+      if (el.hidden) el.hidden = false
+      const tx = `translate3d(${cx.toFixed(1)}px,${cy.toFixed(1)}px,0) translate(-50%,-50%)`
+      if (el._tx !== tx) {
+        el.style.transform = tx
+        el._tx = tx
+      }
+      const op = opacity.toFixed(2)
+      if (el._op !== op) {
+        el.style.opacity = op
+        el._op = op
+      }
+      const pe = item && opacity > 0.45 ? 'auto' : 'none'
+      if (el._pe !== pe) {
+        el.style.pointerEvents = pe
+        el._pe = pe
+      }
       el.tabIndex = item ? 0 : -1
       return
     }
@@ -211,9 +260,8 @@ export function createLabels(
       ink.clearRect(0, 0, W, H)
       drewLines = false
     }
-    topLimit = bounds.header.getBoundingClientRect().bottom + 6
-    bottomLimit = bounds.footer.getBoundingClientRect().top - 6
-    const drawer = !bounds.drawer.hidden ? bounds.drawer.getBoundingClientRect() : null
+    if (boundsDirty || bounds.drawer.hidden !== drawerWasHidden) refreshBounds()
+    const drawer = drawerRect
     if (drawer) placed.push([drawer.left - 6, drawer.top - 6, drawer.right + 6, drawer.bottom + 6])
     const view = camera.view
     const targetY = observed ? H * 0.43 : H / 2
@@ -255,7 +303,7 @@ export function createLabels(
       ring.scale.setScalar(scale * (1 + pulse * 2.4))
       const distance = s.pos.distanceTo(camera.position)
       holder.scale.setScalar(clamp(distance / 27, 0.11, 1))
-      mk.xy = project(s.pos.clone().addScaledVector(s.normal, (h + 0.3) * holder.scale.y))
+      mk.xy = project(tmpVec.copy(s.pos).addScaledVector(s.normal, (h + 0.3) * holder.scale.y))
     }
     const caption = (s: Stock) => s.name + ' ' + (s.pct >= 0 ? '+' : '') + s.pct.toFixed(1) + '%'
     if (observed && wide < 1) {
@@ -290,7 +338,7 @@ export function createLabels(
     }
     const globe = smooth(200, 390, cam.z)
     labelOpacity += ((navigation.rotating ? 0 : 1) - labelOpacity) * (1 - Math.exp(-dt * 13))
-    if (!observed && !market && wide > 0.1 && beams) {
+    if (!state.spaceView && !observed && !market && wide > 0.1 && beams) {
       const projected = markets.flatMap((m) => {
         const xy = project(m.pos)
         return m.show && xy ? [{ m, xy }] : []
@@ -310,7 +358,15 @@ export function createLabels(
         // pausing rotation restores all badges for comparison.
         const compact = state.cruising && state.spotlight === 'all' && item !== hovered
         const alpha = wide * labelOpacity * (compact ? 1 - globe : 1)
-        if (alpha > 0.03) label(m, xy, m.name + ' ' + change(m.pct), 'beacon-tag market', alpha, true)
+        if (alpha > 0.03)
+          label(
+            m,
+            xy,
+            marketDisplayName(m.id, m.name, state.locale) + ' ' + change(m.pct),
+            'beacon-tag market',
+            alpha,
+            true,
+          )
       }
     } else navigation.hoverMarket(null, dt)
     pointer.moved = false

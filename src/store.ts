@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla'
 import type { Market, Spotlight, Stock } from './market/types'
+import { loadLocale, type Locale } from './i18n'
 
 export const presets = ['horizon', 'us', 'eu', 'world'] as const
 export type Preset = (typeof presets)[number]
@@ -35,10 +36,12 @@ export interface HUDState {
   cnColors: boolean
   calm: boolean
   cruising: boolean
+  spaceView: boolean
+  locale: Locale
   revision: number
   message: string
 }
-export function createHUDStore(calm: boolean) {
+export function createHUDStore(calm: boolean, locale: Locale = loadLocale()) {
   return createStore<HUDState>(() => ({
     spotlight: 'all',
     market: null,
@@ -53,6 +56,8 @@ export function createHUDStore(calm: boolean) {
     cnColors: true,
     calm,
     cruising: !calm,
+    spaceView: false,
+    locale,
     revision: 0,
     message: '',
   }))

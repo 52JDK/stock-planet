@@ -2,50 +2,61 @@ import type { Market, Stock } from '../market/types'
 import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketBreadth } from '../market/summary'
+import { marketDisplayName, messages, type Locale } from '../i18n'
 
 export function MarketOverview({
+  locale = 'zh',
   market,
   feed = null,
   onSelect,
   onWorld,
   onCollapse,
 }: {
+  locale?: Locale
   market: Market
   feed?: FeedState | null
   onSelect: (stock: Stock) => void
   onWorld: () => void
   onCollapse: () => void
 }) {
+  const t = messages[locale]
   const { rising, falling, flat, leader, laggard } = marketBreadth(market.stocks)
   const breadth = [
-    { label: '上涨', value: rising, color: 'var(--up)' },
-    { label: '下跌', value: falling, color: 'var(--down)' },
-    { label: '平盘', value: flat, color: '#8095aa' },
+    { label: t.rising, value: rising, color: 'var(--up)' },
+    { label: t.falling, value: falling, color: 'var(--down)' },
+    { label: t.flat, value: flat, color: '#8095aa' },
   ]
   const movers = [
-    { label: '领涨', stock: leader },
-    { label: '领跌', stock: laggard },
+    { label: t.leader, stock: leader },
+    { label: t.laggard, stock: laggard },
   ]
   const updatedLabel = market.lastUpdated
-    ? new Date(market.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })
+    ? new Date(market.lastUpdated).toLocaleTimeString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+        hour12: false,
+      })
     : null
 
   return (
     <>
       <div className="inspector-heading">
         <div>
-          <span className="inspector-state">市场概览</span>
-          <h2 id="market-overview-title">{market.name}</h2>
+          <span className="inspector-state">{t.marketOverview}</span>
+          <h2 id="market-overview-title">{marketDisplayName(market.id, market.name, locale)}</h2>
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" className="market-world" onClick={onWorld} aria-label="返回太空全景">
-            全景 ↗
+          <button
+            type="button"
+            className="market-world"
+            onClick={onWorld}
+            aria-label={t.backToWorldAria}
+          >
+            {t.backToWorld}
           </button>
           <button
             type="button"
             className="market-world collapse-overview"
-            aria-label="收起市场概览"
-            title="收起市场概览"
+            aria-label={t.collapseOverview}
+            title={t.collapseOverview}
             onClick={onCollapse}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -62,16 +73,17 @@ export function MarketOverview({
       </div>
       {market.count === 0 ? (
         <p className="inspector-meta">
-          {feed?.status === 'offline' ? '行情服务离线，请启动 pnpm api' : '正在后台入库同步，请稍候…'}
+          {feed?.status === 'offline' ? t.marketOffline : t.marketSyncing}
         </p>
       ) : (
         <>
           <div className="market-overview-summary">
             <p className="inspector-meta">
-              {market.count.toLocaleString()} 只 · {market.open ? '开市中' : '已闭市'}
+              {market.count.toLocaleString()} {t.stocksUnit} ·{' '}
+              {market.open ? t.marketOpen : t.marketClosed}
             </p>
             <dl>
-              <dt>平均涨跌</dt>
+              <dt>{t.avgChange}</dt>
               <dd style={{ color: market.pct === 0 ? undefined : tint(market.pct) }}>
                 {market.pct === 0 ? '0.00%' : change(market.pct)}
               </dd>
@@ -100,7 +112,7 @@ export function MarketOverview({
                     <strong style={{ color: tint(stock.pct) }}>{change(stock.pct)}</strong>
                   </button>
                 ) : (
-                  <span>暂无</span>
+                  <span>{t.none}</span>
                 )}
               </li>
             ))}
@@ -108,8 +120,8 @@ export function MarketOverview({
           {feed?.status === 'live' && (
             <p className="market-source">
               {feed.source}
-              {updatedLabel ? ` · 更新于 ${updatedLabel}` : ''}
-              {feed.stale?.includes(market.id) ? ' · 沿用库中上一轮快照' : ''}
+              {updatedLabel ? ` · ${t.updatedAt(updatedLabel)}` : ''}
+              {feed.stale?.includes(market.id) ? ` · ${t.staleHint}` : ''}
             </p>
           )}
         </>

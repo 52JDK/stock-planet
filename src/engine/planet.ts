@@ -88,10 +88,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
   function resize() {
     width = innerWidth
     height = innerHeight
-    pixelRatio = Math.max(
-      1,
-      Math.min(devicePixelRatio || 1, 2, Math.sqrt(3400000 / (width * height))),
-    )
+    pixelRatio = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(3400000 / (width * height))))
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(pixelRatio)
@@ -128,9 +125,27 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     if (!state.calm) visualTime += dt
     nav.updateCamera(t, dt)
     lights.animate(visualTime, nav.viewDepth, state.spotlight === 'all')
-    const farView = earth.update(camera, nav.viewDepth, state.daylight, dt, state.cnColors, nav.cam.overhead)
-    const showSectorRoutes = state.rotation && !(state.geoLayout && (state.market?.geoHubs.length ?? 0) > 0)
-    lights.updateRoutes(visualTime, farView, showSectorRoutes, state.cross, nav.viewDepth, !!state.selected, state.market)
+    const farView = earth.update(
+      camera,
+      nav.viewDepth,
+      state.daylight,
+      dt,
+      state.cnColors,
+      nav.cam.overhead,
+      visualTime,
+      state.calm,
+    )
+    const showSectorRoutes =
+      state.rotation && !(state.geoLayout && (state.market?.geoHubs.length ?? 0) > 0)
+    lights.updateRoutes(
+      visualTime,
+      farView,
+      showSectorRoutes,
+      state.cross,
+      nav.viewDepth,
+      !!state.selected,
+      state.market,
+    )
     overlay.labels(visualTime, dt, state, candidates)
     renderer.render(scene, camera)
     frame = requestAnimationFrame(animate)

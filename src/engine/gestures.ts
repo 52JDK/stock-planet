@@ -23,7 +23,14 @@ export function bindGestures(
   function clickAt(x: number, y: number) {
     const state = store.getState()
     let p = hit(x, y)
-    if (!p) return
+    if (!p) {
+      if (state.spaceView || nav.viewDepth >= 160) nav.toggleSpaceView()
+      return
+    }
+    if (state.spaceView) {
+      nav.toggleSpaceView(false)
+      return
+    }
     let [lon, lat] = coords(p)
     if (nav.viewDepth > 77 && !state.market) {
       const n = nearby(lon, lat)
@@ -50,7 +57,7 @@ export function bindGestures(
     const { calm } = store.getState()
     e.preventDefault()
     const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1)
-    zoom(exp(clamp(dy * (calm ? 0.00072 : 0.00115), -0.215, 0.215)), e.clientX, e.clientY, getItem(e))
+    zoom(exp(clamp(dy * (calm ? 0.0008 : 0.00135), -0.32, 0.32)), e.clientX, e.clientY, getItem(e))
   }
   let moved = false,
     travel = 0

@@ -1,43 +1,43 @@
 import type { Stock } from '../market/types'
 import { change, tint } from '../market/filters'
+import { marketDisplayName, messages, type Locale } from '../i18n'
 import { Flyout } from './Flyout'
 
 export type WatchMode = 'sample' | 'local' | 'session'
 
 export function Watchlist({
+  locale = 'zh',
   stocks,
   mode,
   active,
   toggle,
   onSelect,
 }: {
+  locale?: Locale
   stocks: Stock[]
   mode: WatchMode
   active: boolean
   toggle: () => void
   onSelect: (s: Stock) => void
 }) {
+  const t = messages[locale]
   return (
     <Flyout
       id="watch-panel"
-      title="我的自选"
+      title={t.watchTitle}
       className={'pill-btn' + (active ? ' active' : '')}
       label={
         <>
-          <span aria-hidden="true">★</span> 自选 {stocks.length}
+          <span aria-hidden="true">★</span> {t.watchShort} {stocks.length}
         </>
       }
     >
       {(close) => (
         <>
           <div className="menu-title">
-            <strong>我的自选</strong>
+            <strong>{t.watchTitle}</strong>
             <small>
-              {mode === 'sample'
-                ? '示例名单 · 修改后本机保存'
-                : mode === 'local'
-                  ? '仅保存在此浏览器'
-                  : '仅本次打开有效'}
+              {mode === 'sample' ? t.watchSample : mode === 'local' ? t.watchLocal : t.watchSession}
             </small>
           </div>
           {stocks.length > 0 ? (
@@ -51,7 +51,7 @@ export function Watchlist({
                   close()
                 }}
               >
-                {active ? '恢复全景夜灯' : '在地球上只看自选'}
+                {active ? t.watchRestore : t.watchOnly}
               </button>
               {stocks.map((s) => (
                 <button
@@ -66,7 +66,7 @@ export function Watchlist({
                   <span>
                     {s.name}
                     <small>
-                      {s.m.name} · {s.code}
+                      {marketDisplayName(s.m.id, s.m.name, locale)} · {s.code}
                     </small>
                   </span>
                   <b style={{ color: tint(s.pct) }}>{change(s.pct)}</b>
@@ -75,8 +75,8 @@ export function Watchlist({
             </>
           ) : (
             <div className="empty-list">
-              <p>还没有自选股</p>
-              <p>搜索或点选股票，在详情里点「加入自选」。</p>
+              <p>{t.watchEmptyTitle}</p>
+              <p>{t.watchEmptyHint}</p>
               <button
                 type="button"
                 className="watch-filter"
@@ -85,7 +85,7 @@ export function Watchlist({
                   document.getElementById('stock-search')?.focus()
                 }}
               >
-                搜索股票
+                {t.searchStockBtn}
               </button>
             </div>
           )}

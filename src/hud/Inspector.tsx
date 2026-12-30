@@ -1,17 +1,24 @@
 import type { Market, Stock } from '../market/types'
 import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
+import { marketDisplayName, messages, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
 
-function formatCap(cap: number, currency: string) {
+function formatCap(cap: number, currency: string, locale: Locale) {
   if (!cap || cap <= 0) return '--'
-  const unit = currency === 'CNY' ? '' : ` ${currency}`
+  const unit = currency === 'CNY' && locale === 'zh' ? '' : ` ${currency}`
+  if (locale === 'en') {
+    if (cap >= 1e12) return `${(cap / 1e12).toFixed(2)}T${unit}`
+    if (cap >= 1e9) return `${(cap / 1e9).toFixed(1)}B${unit}`
+    return `${(cap / 1e6).toFixed(1)}M${unit}`
+  }
   if (cap >= 1e12) return `${(cap / 1e12).toFixed(2)} 万亿${unit}`
   if (cap >= 1e8) return `${(cap / 1e8).toFixed(1)} 亿${unit}`
   return `${(cap / 1e6).toFixed(1)} 百万${unit}`
 }
 
 export function Inspector({
+  locale = 'zh',
   s,
   market,
   feed = null,
@@ -21,6 +28,7 @@ export function Inspector({
   onWorld,
   onCollapse,
 }: {
+  locale?: Locale
   s: Stock | null
   market: Market | null
   feed?: FeedState | null
@@ -30,6 +38,7 @@ export function Inspector({
   onWorld: () => void
   onCollapse: () => void
 }) {
+  const t = messages[locale]
   return (
     <aside
       id="inspector-drawer"
@@ -39,6 +48,7 @@ export function Inspector({
     >
       {!s && market && (
         <MarketOverview
+          locale={locale}
           market={market}
           feed={feed}
           onSelect={onSelect}
@@ -50,27 +60,29 @@ export function Inspector({
         <>
           <div className="inspector-heading">
             <div>
-              <span className="inspector-state">已定位</span>
+              <span className="inspector-state">{t.inspectorLocated}</span>
               <h2 id="inspector-title">{s.name}</h2>
             </div>
-            <button id="close-inspector-btn" aria-label="关闭个股" onClick={close} type="button">
+            <button id="close-inspector-btn" aria-label={t.inspectorClose} onClick={close} type="button">
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
                 <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" />
               </svg>
             </button>
           </div>
           <p className="inspector-meta">
-            {s.code} · {s.m.name}
+            {s.code} · {marketDisplayName(s.m.id, s.m.name, locale)}
             {s.hq ? ` · ${s.hq}` : ''}
             {s.sector ? ` · ${s.sector}` : ''}
           </p>
-          <dl className="inspector-quote" aria-label="行情快照">
+          <dl className="inspector-quote" aria-label={t.inspectorSnapshot}>
             <div>
-              <dt>最新价 · {s.currency || s.m.currency}</dt>
+              <dt>
+                {t.latestPrice} · {s.currency || s.m.currency}
+              </dt>
               <dd>{s.missing ? '--' : s.price.toFixed(2)}</dd>
             </div>
             <div>
-              <dt>涨跌幅</dt>
+              <dt>{t.changePct}</dt>
               <dd style={{ color: s.missing ? undefined : tint(s.pct) }}>
                 {s.missing ? '--' : change(s.pct)}
               </dd>
@@ -78,30 +90,34 @@ export function Inspector({
           </dl>
           <dl className="inspector-metrics">
             <div>
-              <dt>总市值</dt>
-              <dd>{s.missing ? '--' : formatCap(s.marketCap, s.currency || s.m.currency)}</dd>
+              <dt>{t.marketCap}</dt>
+              <dd>{s.missing ? '--' : formatCap(s.marketCap, s.currency || s.m.currency, locale)}</dd>
             </div>
             <div>
-              <dt>{s.m.id === 'CN' || s.m.id === 'HK' ? '成交额' : '成交额（估）'}</dt>
+              <dt>{s.m.id === 'CN' || s.m.id === 'HK' ? t.turnover : t.turnoverEst}</dt>
               <dd>
                 {s.missing
                   ? '--'
                   : s.m.id === 'CN'
-                    ? `${s.turnover} 亿`
-                    : `${s.turnover} 亿 ${s.currency || s.m.currency}`}
+                    ? `${s.turnover} ${t.turnoverUnit}`
+                    : `${s.turnover} ${t.turnoverUnit} ${s.currency || s.m.currency}`}
               </dd>
+            </div>
+            <div>
+              <dt>{t.dataLabel}</dt>
+              <dd>{s.missing ? t.dataMissing : t.dataLocal}</dd>
             </div>
           </dl>
           <button
             id="watch"
             type="button"
-            aria-label={s.isWatch ? '移出自选' : '加入自选'}
-            title={s.isWatch ? '移出自选' : '加入自选'}
+            aria-label={s.isWatch ? t.watchRemove : t.watchAdd}
+            title={s.isWatch ? t.watchRemove : t.watchAdd}
             aria-pressed={s.isWatch}
             onClick={toggle}
           >
             <span aria-hidden="true">{s.isWatch ? '★' : '☆'}</span>
-            {s.isWatch ? '已加入自选' : '加入自选'}
+            {s.isWatch ? t.watchAdded : t.watchAdd}
           </button>
         </>
       )}

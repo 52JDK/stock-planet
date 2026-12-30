@@ -4,6 +4,7 @@ import { Vector3 as V } from 'three'
 import { angular, clamp, coords, basis, R, rad, ll, smooth } from './geo'
 import type { Market, Stock, Target } from '../market/types'
 import type { HUDStore, Preset } from '../store'
+import { messages, marketDisplayName } from '../i18n'
 export type Navigation = ReturnType<typeof createNavigation>
 export type Grab = { offsetX: number; offsetY: number; radius: number }
 const { abs, cos, sin, PI, max, min, exp, sqrt } = Math
@@ -27,6 +28,9 @@ export function createNavigation(
   function farZ() {
     const fill = 0.83 - 0.135 * smooth(0.55, 1, camera.aspect)
     return R * sqrt(1 + 1 / (fill * Math.tan((camera.fov / 2) * rad) * min(1, camera.aspect)) ** 2) - R
+  }
+  function deepSpaceZ() {
+    return farZ() * 1.62
   }
   function nearby(x: number, y: number) {
     let n = ll(x, y)
@@ -157,12 +161,12 @@ export function createNavigation(
     return z <= fit ? 76 : 76 + ((z - fit) * (globeDistance - 76)) / (globeDistance - fit)
   }
   function enter(m: Market) {
-    store.setState({ selected: null, overhead: true })
+    store.setState({ selected: null, overhead: true, spaceView: false })
     const preset = m.id === 'CN' ? 'horizon' : m.id === 'US' ? 'us' : ''
     fly(m.x, m.y, locationZoom(m), preset, 0.06, m)
   }
   function presetTo(name: Preset) {
-    store.setState({ selected: null, overhead: true })
+    store.setState({ selected: null, overhead: true, spaceView: false })
     if (name === 'world') fly(cam.x, defaultLatitude, farZ(), name, 0)
     else if (name === 'eu') fly(68, 37, min(195, farZ() * 0.73), name, 0)
     else {
@@ -218,9 +222,9 @@ export function createNavigation(
       } else if (cruising && cam.z === goal.z && !calm) {
         goal.x = cam.x += min(dt, 0.04) * clamp(cam.z / 325, 0.014, 1) * 0.55
       }
-      // Only wheel zoom is smoothed, never direct dragging. Finish within a short fixed interval.
+      // Silky exponential zoom damping with clean convergence within 380ms.
       if (goal.z !== cam.z) {
-        const mix = t - lastWheel >= 155 ? 1 : 1 - exp(-dt * 25)
+        const mix = t - lastWheel >= 380 ? 1 : 1 - exp(-dt * 11)
         cam.z *= Math.pow(goal.z / cam.z, mix)
         cam.x += (goal.x - cam.x) * mix
         cam.y += (goal.y - cam.y) * mix
@@ -277,18 +281,22 @@ export function createNavigation(
       }
     }
     if (market !== previousMarket) store.setState({ market })
-    const prefix = market ? market.name + ' · ' : ''
+    const locale = store.getState().locale
+    const vm = messages[locale].viewModes
+    const prefix = market ? marketDisplayName(market.id, market.name, locale) + ' · ' : ''
     const view = selected
-      ? '个股视角'
-      : z > 221
-        ? '太空全景'
-        : viewDepth(z) >= 89
-          ? '区域俯瞰'
-          : cam.overhead > 0.55
-            ? '卫星俯视'
-            : z < 22
-              ? '低空夜航'
-              : '地平线俯瞰'
+      ? vm.stock
+      : z > farZ() * 1.15
+        ? vm.deepSpace
+        : z > 221
+          ? vm.world
+          : viewDepth(z) >= 89
+            ? vm.region
+            : cam.overhead > 0.55
+              ? vm.overhead
+              : z < 22
+                ? vm.low
+                : vm.horizon
     const status = prefix + view + ' · ' + km.format(altitude) + ' km'
     if (altitudePill.textContent !== status) altitudePill.textContent = status
   }
@@ -297,16 +305,30 @@ export function createNavigation(
     store.setState(keepOverhead ? { selected: null, overhead: true } : { selected: null })
   }
   function choose(s: Stock) {
-    store.setState({ selected: s })
+    store.setState({ selected: s, spaceView: false })
     const [x, y] = coords(s.pos)
-    fly(x, y, clamp(s.m.scale * 15, 6, 18), '', 0, s.m)
+    // Keep comfortable aerial context around the focused stock.
+    fly(x, y, clamp(s.m.scale * 26, 14, 32), '', 0, s.m)
   }
   function go(item: Target) {
     if ('stocks' in item) enter(item)
     else choose(item)
   }
+  function toggleSpaceView(force?: boolean) {
+    const next = force ?? !store.getState().spaceView
+    store.setState({ spaceView: next, selected: null })
+    if (next) {
+      fly(cam.x, defaultLatitude, deepSpaceZ(), '', 0)
+    } else {
+      fly(cam.x, defaultLatitude, farZ(), 'world', 0)
+    }
+  }
   function escape() {
-    const { cruising, selected } = store.getState()
+    const { cruising, selected, spaceView } = store.getState()
+    if (spaceView) {
+      toggleSpaceView(false)
+      return
+    }
     if (flight || cruising || ballControl.moving) {
       if (cam.z >= globeDistance && cruising) autoSpin = false
       stopCamera()
@@ -341,13 +363,14 @@ export function createNavigation(
   function zoom(f: number, x = W / 2, y = H / 2, tag: Target | null = null, pinching = false) {
     const { calm, selected: observed, cruising } = store.getState()
     const now = performance.now()
-    if (filtering || flight || pinching || (cruising && cam.z < globeDistance)) stopCamera()
+    if (filtering || flight || (cruising && cam.z < globeDistance)) stopCamera()
     clearHover()
-    ballControl.pause(now)
-    if (observed && f > 1 && goal.z * f > 26) deselect(true)
+    if (cam.z < globeDistance) ballControl.pause(now)
+    if (observed && f > 1 && goal.z * f > 36) deselect(true)
     const prev = goal.z
-    const limit = pinching ? 1 : calm ? 0.24 : 0.35
-    goal.z = clamp(prev * f, max(4.2, cam.z * exp(-limit)), min(farZ(), cam.z * exp(limit)))
+    const limit = pinching ? 1.2 : calm ? 0.35 : 0.95
+    const maxZ = f > 1 || prev > farZ() ? deepSpaceZ() : farZ()
+    goal.z = clamp(prev * f, max(4.2, cam.z * exp(-limit)), min(maxZ, cam.z * exp(limit)))
     if (goal.z === prev) return
     if (goal.z >= globeDistance) {
       if (!store.getState().overhead) store.setState({ overhead: true })
@@ -383,8 +406,8 @@ export function createNavigation(
       }
     } else wheelAnchor = null
     lastWheel = now
-    if (pinching) Object.assign(cam, goal)
-    indicate(goal.z === farZ() ? 'world' : '')
+    if (pinching && store.getState().calm) Object.assign(cam, goal)
+    indicate(abs(goal.z - farZ()) < 0.5 ? 'world' : '')
   }
   // Invert the camera's north-up surface frame at both cursor positions.
   // At the limb (or in empty sky) switch smoothly to centre-of-view motion.
@@ -471,6 +494,7 @@ export function createNavigation(
     fly,
     presetTo,
     toggleOverhead,
+    toggleSpaceView,
     reduceMotion,
     stopCamera,
     updateCamera,

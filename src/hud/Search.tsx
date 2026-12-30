@@ -1,8 +1,18 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import type { Universe, Target } from '../market/types'
 import { searchTargets } from '../market/filters'
+import { marketDisplayName, messages, type Locale } from '../i18n'
 
-export function Search({ data, onSelect }: { data: Universe; onSelect: (t: Target) => void }) {
+export function Search({
+  locale = 'zh',
+  data,
+  onSelect,
+}: {
+  locale?: Locale
+  data: Universe
+  onSelect: (t: Target) => void
+}) {
+  const t = messages[locale]
   const [value, setValue] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -15,9 +25,9 @@ export function Search({ data, onSelect }: { data: Universe; onSelect: (t: Targe
     setActive(0)
     input.current?.blur()
   }
-  function pick(t: Target) {
+  function pick(target: Target) {
     clear()
-    onSelect(t)
+    onSelect(target)
   }
   useEffect(() => {
     const controller = new AbortController()
@@ -61,12 +71,12 @@ export function Search({ data, onSelect }: { data: Universe; onSelect: (t: Targe
       <input
         id="stock-search"
         type="text"
-        placeholder="搜市场 / 股票"
+        placeholder={t.searchPlaceholder}
         className="hud-glass rounded-full pl-3 pr-7 py-1.5 text-[11px] text-white placeholder-slate-400 w-44 sm:w-52 focus:outline-none focus:border-sky-400/70"
         ref={input}
         value={value}
         autoComplete="off"
-        aria-label="搜索市场、股票或代码"
+        aria-label={t.searchAria}
         role="combobox"
         aria-expanded={open}
         aria-controls="search-results"
@@ -98,7 +108,7 @@ export function Search({ data, onSelect }: { data: Universe; onSelect: (t: Targe
       <button
         id="clear-search-btn"
         type="button"
-        aria-label="清空搜索"
+        aria-label={t.searchClear}
         hidden={!value}
         onClick={clear}
         className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs"
@@ -111,7 +121,7 @@ export function Search({ data, onSelect }: { data: Universe; onSelect: (t: Targe
         role="listbox"
         className="absolute right-0 top-full mt-1.5 w-64 max-h-64 overflow-y-auto custom-scroll hud-glass rounded-xl p-1.5 z-50 space-y-0.5"
       >
-        {!results.length && '未找到匹配的市场或标的'}
+        {!results.length && t.searchEmpty}
         {results.map((target, i) => {
           const market = 'stocks' in target
           return (
@@ -125,8 +135,16 @@ export function Search({ data, onSelect }: { data: Universe; onSelect: (t: Targe
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(target)}
             >
-              <span>{market ? target.name : target.name + '　' + target.code}</span>
-              <small>{market ? target.count + ' 只　↗' : target.m.name}</small>
+              <span>
+                {market
+                  ? marketDisplayName(target.id, target.name, locale)
+                  : target.name + '　' + target.code}
+              </span>
+              <small>
+                {market
+                  ? `${target.count} ${t.stocksUnit}　↗`
+                  : marketDisplayName(target.m.id, target.m.name, locale)}
+              </small>
             </button>
           )
         })}
