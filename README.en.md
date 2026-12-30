@@ -4,7 +4,7 @@
 
 <a href="https://github.com/52JDK"><img src="./public/52jdk.jpg" alt="52JDK" width="36" height="36"></a>
 
-[@52JDK](https://github.com/52JDK) · [GitHub repository](https://github.com/52JDK/stock-planet) · [Acknowledgements and data sources](#acknowledgements-and-data-sources)
+[@52JDK](https://github.com/52JDK) · [GitHub repository](https://github.com/52JDK/stock-planet) · [Acknowledgements and data sources](#acknowledgements-and-data-sources) · [MITNC-1.0](#license)
 
 ![Global view](docs/globe.png)
 
@@ -118,7 +118,7 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 │   ├── globe.png            # Screenshot
 │   └── market-view.png
 ├── public/NOTICE.txt        # Retained third-party notices
-├── LICENSE                  # MIT License
+├── LICENSE                  # MIT + NO CLAUDE (MITNC-1.0)
 └── NOTICE.md                # Dependency and data notices
 ```
 
@@ -153,7 +153,7 @@ The project maintains its own [location mappings and reference exchange rates](.
 
 ## Market data
 
-> **This project's MIT License covers only its own source code, not market data.** AKShare and yfinance are open-source software adapters; the underlying quotes come from public websites (Sina, Yahoo Finance, etc.) and are not open-licensed datasets.
+> **MITNC-1.0 does not cover market data.** AKShare and yfinance are open-source software adapters. The underlying quotes from Sina, Yahoo Finance and other providers have separate terms.
 
 | Tier | Scope | Source | Target coverage | Refresh cadence (Open / Idle) |
 | --- | --- | --- | --- | --- |
@@ -266,8 +266,12 @@ See [Globe interaction design notes](docs/globe-interaction.md) (Chinese) for ro
 
 ## License
 
-This project's source code is released under the **[MIT License](LICENSE)**: anyone may use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies, provided the copyright and permission notices are kept. It grants no patent rights and does not imply endorsement.
+Stock Planet's own code and documentation are source-available under the **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)** from [the-shop/mitnc v1.0](https://github.com/the-shop/mitnc/blob/v1.0/LICENSE). Copies previously released under [MIT](https://github.com/52JDK/stock-planet/blob/128838c964e9f2b38a8034eb4539fd5efdc8a872/LICENSE) retain those terms.
+
+- Section 2 excludes Anthropic, its affiliates and systems such as Claude when operating for their benefit, as defined in the license. Excluded parties receive no license.
+- Other users may modify, sell and distribute the work subject to the license. Keep the copyright and permission notices and carry Section 2 through to derivatives.
+- Independent users may choose their tools for their own non-Anthropic purposes. This grants Anthropic no rights to retain the work or use it for training, evaluation or distillation. See [LICENSE](LICENSE) for the full terms.
 
 Third-party code, maps, and market data keep their own terms — see [NOTICE.md](NOTICE.md) and “Market data” above. Confirm map-review and market-data requirements for your deployment region before public release.
 
-Pull requests are welcome. By submitting code you agree it is released under MIT and that you have the right to submit it; please make sure `pnpm typecheck`, `pnpm test`, and `pnpm build` pass, and never commit API keys, passwords, database files (`server/market.db`), or unlicensed snapshots.
+Pull requests are welcome. By submitting code you confirm you have the right to submit it and agree to license your contribution under MITNC-1.0. Please make sure `pnpm typecheck`, `pnpm test`, and `pnpm build` pass. Never commit API keys, passwords, database files (`server/market.db`), or unlicensed snapshots.

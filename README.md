@@ -4,7 +4,7 @@
 
 <a href="https://github.com/52JDK"><img src="./public/52jdk.jpg" alt="52JDK" width="36" height="36"></a>
 
-[@52JDK](https://github.com/52JDK) · [GitHub 仓库](https://github.com/52JDK/stock-planet) · [致谢与数据来源](#致谢与数据来源)
+[@52JDK](https://github.com/52JDK) · [GitHub 仓库](https://github.com/52JDK/stock-planet) · [致谢与数据来源](#致谢与数据来源) · [MITNC-1.0](#许可证)
 
 ![工程版全球视角](docs/globe.png)
 
@@ -118,7 +118,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 │   ├── globe.png            # 效果截图
 │   └── market-view.png
 ├── public/NOTICE.txt        # 保留的第三方许可文本
-├── LICENSE                  # MIT License
+├── LICENSE                  # MIT + NO CLAUDE (MITNC-1.0)
 └── NOTICE.md                # 第三方依赖与数据声明汇总
 ```
 
@@ -153,7 +153,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ## 行情数据
 
-> **本项目的 MIT License 只覆盖项目自身源代码，不覆盖行情数据。** AKShare 与 yfinance 是开源软件适配层，底层行情来自公开网站（新浪、Yahoo Finance 等），不是开放授权的数据集。
+> **本项目的 MITNC-1.0 许可不覆盖行情数据。** AKShare 与 yfinance 是开源软件适配层，底层行情来自新浪、Yahoo Finance 等网站，另有使用条款。
 
 | 梯队 | 市场范围 | 数据来源 | 目标覆盖 | 刷新策略（开市 / 闭市闲时） |
 | --- | --- | --- | --- | --- |
@@ -266,8 +266,12 @@ python server/quotes.py --export dist/snapshot.json --bootstrap-all
 
 ## 许可证
 
-本项目的源代码采用 **[MIT License](LICENSE)**：允许任何人出于学习、修改、商用或分发目的使用、复制、修改、合并、出版、分发、转授权和销售副本，但必须保留原版权与许可声明，不得借此主张专利权或暗示作者背书。
+本项目自有代码与文档采用 **[MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)**，源码公开。协议取自 [the-shop/mitnc v1.0](https://github.com/the-shop/mitnc/blob/v1.0/LICENSE)。此前按 [MIT 许可发布的版本](https://github.com/52JDK/stock-planet/blob/128838c964e9f2b38a8034eb4539fd5efdc8a872/LICENSE) 仍适用原条款。
+
+- 第 2 条列明的排除方包括 Anthropic、其关联方以及在规定范围内为其利益运行的 Claude 等系统。本协议不向这些主体授予许可。
+- 其他使用者可按协议修改、商用和分发。分发时须保留版权和许可声明，衍生作品也须遵守第 2 条。
+- 独立使用者可为自身与 Anthropic 无关的目的选择工具。此举不授予 Anthropic 留存项目内容或将其用于训练、评估、蒸馏等用途的权利。具体范围以 [LICENSE](LICENSE) 为准。
 
 第三方代码、地图与行情数据仍按各自条款：见 [NOTICE.md](NOTICE.md) 与上文「行情数据」一节。公开发布前，请根据实际部署地区确认地图审图和市场数据使用要求。
 
-欢迎提交 Issue 与 Pull Request；贡献代码应能通过 `pnpm typecheck`、`pnpm test` 和 `pnpm build`。请勿在仓库中提交 API Key、账号密码、数据库文件（`server/market.db`）或未获授权的行情快照。
+欢迎提交 Issue 与 Pull Request。提交代码即表示你有权提交并同意按 MITNC-1.0 授权该贡献。贡献代码应能通过 `pnpm typecheck`、`pnpm test` 和 `pnpm build`。请勿在仓库中提交 API Key、账号密码、数据库文件（`server/market.db`）或未获授权的行情快照。

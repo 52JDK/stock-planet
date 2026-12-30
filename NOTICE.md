@@ -1,6 +1,7 @@
 # Third-party notices
 
-Stock Planet's own code is released under the MIT License (see [LICENSE](./LICENSE)).
+Stock Planet's own code and documentation use the [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE).
+The license identifier is `LicenseRef-MITNC-1.0`.
 The components below remain under their own licenses. Data is not covered by
 the project license.
 
@@ -53,4 +54,4 @@ AKShare and yfinance are open-source *software*, but the market data and
 websites they access are **not** open data. They may be delayed, incomplete, or
 subject to source-site terms and personal-use restrictions. See the
 [data source credits](./README.en.md#acknowledgements-and-data-sources). Do not redistribute a
-snapshot of market data as if it were covered by this project's MIT License.
+snapshot of market data as if it were covered by the project license.

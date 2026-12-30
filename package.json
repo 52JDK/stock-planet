@@ -1,7 +1,7 @@
 {
   "name": "stock-planet",
   "version": "0.2.0",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "description": "Interactive 3D globe of global market snapshots",
   "type": "module",
   "packageManager": "pnpm@10.32.1",
