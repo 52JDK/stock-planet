@@ -42,7 +42,7 @@ describe('真实市场快照基准', () => {
     const s = data.stocks.find((s) => !s.isWatch)!
     const filter = { spotlight: 'watchlist', cnColors: true, selectedIdx: -1 } as const
     expect(matchesSpotlight(s, filter)).toBe(false)
-    expect(getNightLuminance(s, filter)).toBe(0.06)
+    expect(getNightLuminance(s, filter)).toBe(0.15)
     expect(getNightLuminance(s, { ...filter, selectedIdx: s.idx })).toBe(1)
   })
   it('市场概览单列平盘，仅将上涨和下跌标的作为领涨领跌', () => {

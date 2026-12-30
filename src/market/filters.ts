@@ -20,7 +20,7 @@ export function matchesSpotlight(stk: Stock, state: Highlight) {
 export function getNightLuminance(stk: Stock, state: Highlight) {
   if (stk.idx === state.selectedIdx) return 1.0
   if (state.spotlight !== 'all') {
-    return matchesSpotlight(stk, state) ? 1.0 : 0.06
+    return matchesSpotlight(stk, state) ? 1.0 : 0.15
   }
   const pctNorm = Math.min(1, Math.abs(stk.pct) / 8.5)
   const curved = 0.18 + Math.pow(pctNorm, 1.4) * 0.82

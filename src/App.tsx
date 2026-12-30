@@ -52,6 +52,19 @@ export default function App() {
   const timer = useRef<number>(0)
   const watchKeys = useRef<Set<string> | null>(savedWatch)
   const [failure, setFailure] = useState(false)
+  const [launched, setLaunched] = useState(false)
+
+  useEffect(() => {
+    const id = window.setTimeout(() => setLaunched(true), 1050)
+    return () => window.clearTimeout(id)
+  }, [])
+
+  useEffect(() => {
+    if (feed.status === 'live') {
+      const id = window.setTimeout(() => setLaunched(true), 240)
+      return () => window.clearTimeout(id)
+    }
+  }, [feed.status])
 
   useEffect(() => {
     document.title = messages[state.locale].brand
@@ -262,6 +275,15 @@ export default function App() {
       <div id="canvas-container" />
       <div id="labels-layer" />
       <div id="veil" />
+      <div id="launch-screen" className={launched ? 'is-ready' : ''} aria-hidden={launched}>
+        <div className="launch-orbit">
+          <span className="launch-ring launch-ring-outer" />
+          <span className="launch-ring launch-ring-inner" />
+          <span className="launch-core" />
+        </div>
+        <div className="launch-title">{t.brand}</div>
+        <div className="launch-sub">{t.launchSubtitle}</div>
+      </div>
       <header className="hud-chrome fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="hud-glass rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto">
           <span className="w-2 h-2 rounded-full bg-rose-400 live-dot"></span>

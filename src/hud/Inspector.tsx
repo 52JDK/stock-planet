@@ -1,7 +1,7 @@
 import type { Market, Stock } from '../market/types'
 import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
-import { marketDisplayName, messages, type Locale } from '../i18n'
+import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
 
 function formatCap(cap: number, currency: string, locale: Locale) {
@@ -61,7 +61,7 @@ export function Inspector({
           <div className="inspector-heading">
             <div>
               <span className="inspector-state">{t.inspectorLocated}</span>
-              <h2 id="inspector-title">{s.name}</h2>
+              <h2 id="inspector-title">{stockDisplayName(s.code, s.name, locale)}</h2>
             </div>
             <button id="close-inspector-btn" aria-label={t.inspectorClose} onClick={close} type="button">
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

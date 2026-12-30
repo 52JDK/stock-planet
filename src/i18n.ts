@@ -64,9 +64,81 @@ export function marketDisplayName(id: string, zhName: string, locale: Locale): s
   return locale === 'en' ? MARKET_EN[id] || zhName : zhName
 }
 
+
+const STOCK_ZH_BY_CODE: Record<string, string> = {
+  '600519': '贵州茅台',
+  '300750': '宁德时代',
+  '688981': '中芯国际',
+  '0981': '中芯国际',
+  '002594': '比亚迪',
+  '1211': '比亚迪股份',
+  '000858': '五粮液',
+  '601318': '中国平安',
+  '600036': '招商银行',
+  '300308': '中际旭创',
+  '688256': '寒武纪',
+  '601138': '工业富联',
+  '002475': '立讯精密',
+  '600276': '恒瑞医药',
+  '300760': '迈瑞医疗',
+  '601899': '紫金矿业',
+  '600900': '长江电力',
+  '000333': '美的集团',
+  '601398': '工商银行',
+  '601939': '建设银行',
+  '601857': '中国石油',
+  '0700': '腾讯控股',
+  '9988': '阿里巴巴',
+  '3690': '美团',
+  '1810': '小米集团',
+  '9618': '京东集团',
+  '9999': '网易',
+  '9888': '百度集团',
+  NVDA: '英伟达',
+  AAPL: '苹果',
+  MSFT: '微软',
+  TSLA: '特斯拉',
+  GOOGL: '谷歌',
+  GOOG: '谷歌',
+  AMZN: '亚马逊',
+  TSM: '台积电',
+  '2330': '台积电',
+}
+
+const STOCK_ZH_BY_NAME: [string, string][] = [
+  ['KWEICHOW MOUTAI', '贵州茅台'],
+  ['CONTEMPORARY AMPEREX', '宁德时代'],
+  ['CATL', '宁德时代'],
+  ['SEMICONDUCTOR MANUFACTURING', '中芯国际'],
+  ['SMIC', '中芯国际'],
+  ['BYD COMPANY', '比亚迪'],
+  ['WULIANGYE', '五粮液'],
+  ['PING AN INSURANCE', '中国平安'],
+  ['CHINA MERCHANTS BANK', '招商银行'],
+  ['TENCENT', '腾讯控股'],
+  ['ALIBABA', '阿里巴巴'],
+  ['MEITUAN', '美团'],
+  ['XIAOMI', '小米集团'],
+]
+
+export function stockDisplayName(code: string, rawName: string, locale: Locale): string {
+  if (locale === 'en') return rawName
+  // If already contains CJK characters, preserve it as-is.
+  if (/[\u4e00-\u9fff]/.test(rawName)) return rawName
+  const cleanCode = code.replace(/\.(SS|SZ|HK|TW)$/i, '').replace(/^0+(?=\d{4}$)/, '')
+  if (STOCK_ZH_BY_CODE[code]) return STOCK_ZH_BY_CODE[code]
+  if (STOCK_ZH_BY_CODE[cleanCode]) return STOCK_ZH_BY_CODE[cleanCode]
+  const upper = rawName.toUpperCase()
+  for (const [needle, zh] of STOCK_ZH_BY_NAME) {
+    if (upper.includes(needle)) return zh
+  }
+  return rawName
+}
+
 export const messages = {
   zh: {
     brand: '股票星球',
+    launchSubtitle: '正在点亮全球 36 个市场…',
     badgeSyncing: (p: number, t: number) => `同步中 ${p}/${t}`,
     badgeLive: '全球行情',
     badgeLoading: '行情加载中',
@@ -205,6 +277,7 @@ export const messages = {
   },
   en: {
     brand: 'Stock Planet',
+    launchSubtitle: 'Illuminating 36 global markets…',
     badgeSyncing: (p: number, t: number) => `Syncing ${p}/${t}`,
     badgeLive: 'Live Markets',
     badgeLoading: 'Loading',

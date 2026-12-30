@@ -26,7 +26,7 @@ void main() {
   vec3 sea = vec3(.002, .005, .014) + vec3(.010, .018, .032) * farView * (.45 + .55 * keyWrap);
   sea += vec3(.055, .115, .195) * oceanSpec * (.42 + .58 * orbit);
 
-  // Faint orbital graticule on sunlit oceans at panoramic range for instrument precision.
+  // Faint orbital graticule on sunlit oceans and subtle tactical grid in overhead view.
   float latGrid = smoothstep(.982, 1., abs(sin(n.y * 28.2743)));
   float lonGrid = smoothstep(.985, 1., abs(sin(atan(n.x, n.z) * 18.)));
   float graticule = max(latGrid, lonGrid) * (1. - mask.r) * farView * orbit * (.18 + .82 * keyDiff);
@@ -34,14 +34,18 @@ void main() {
 
   // Directional continent shading so the sunlit hemisphere lifts subtly above the shadow side.
   float depth = clamp(.34 + .34 * keyWrap + .20 * keyDiff + .16 * facing, 0., 1.);
-  vec3 col = sea + vec3(.060, .092, .128) * (.12 + .92 * farView * depth) * mask.r;
-  col += vec3(.068, .120, .165) * mask.g * (.12 + farView * (.52 + .38 * keyWrap));
-  col += overhead * (vec3(.016, .024, .032) * mask.r + vec3(.025, .038, .048) * mask.g);
+  vec3 col = sea + vec3(.056, .088, .124) * (.12 + .92 * farView * depth) * mask.r;
+  col += vec3(.052, .096, .136) * mask.g * (.10 + farView * (.48 + .35 * keyWrap));
 
-  // Trace the land/water transition, without adding political boundaries.
-  float coast = 1. - smoothstep(.0, max(.08, fwidth(mask.r) * 1.2), abs(mask.r - .5));
-  col += overhead * vec3(.14, .24, .31) * (coast + .20 * mask.g);
-  col += overhead * vec3(.011, .018, .024) * mask.r;
+  // Refined dark-satellite overhead shading: keep coastlines crisp yet subtle so 110m
+  // geometry never looks jagged or washed-out, paired with a delicate fine coordinate grid.
+  float fineLat = smoothstep(.991, 1., abs(sin(n.y * 113.097)));
+  float fineLon = smoothstep(.991, 1., abs(sin(atan(n.x, n.z) * 72.)));
+  float overheadGrid = max(fineLat, fineLon) * overhead * (.14 + .22 * mask.r);
+  col += overhead * (vec3(.018, .032, .048) * mask.r + vec3(.014, .026, .040) * mask.g);
+  col += vec3(.032, .078, .120) * overheadGrid;
+  float coast = 1. - smoothstep(.0, max(.09, fwidth(mask.r) * 1.45), abs(mask.r - .5));
+  col += overhead * vec3(.048, .105, .155) * (coast * .68 + .12 * mask.g);
 
   // Refined ambient city texture: cohesive champagne-gold & cool-cyan base with subtle
   // market tint so live stock lights stand out cleanly without visual clutter.
@@ -50,7 +54,7 @@ void main() {
   vec3 marketTint = mix(vec3(.08, .88, .68), vec3(1., .22, .34), smoothstep(-.54, .54, district * cityPalette));
   vec3 architectural = mix(vec3(.45, .74, .98), vec3(1., .80, .52), smoothstep(-.6, .6, district));
   vec3 lamps = mix(architectural, marketTint, .38);
-  col += lamps * min(1., mask.b * 1.55) * farView * .36;
+  col += lamps * min(1., mask.b * 1.55) * (farView * .36 + overhead * .18);
 
   // Optional UTC daylight terminator.
   col += vec3(.045, .13, .19) * light * (.6 + mask.r);

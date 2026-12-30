@@ -2,7 +2,7 @@ import type { Market, Stock } from '../market/types'
 import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketBreadth } from '../market/summary'
-import { marketDisplayName, messages, type Locale } from '../i18n'
+import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 
 export function MarketOverview({
   locale = 'zh',
@@ -108,7 +108,7 @@ export function MarketOverview({
                 <span>{label}</span>
                 {stock ? (
                   <button type="button" onClick={() => onSelect(stock)}>
-                    <span>{stock.name}</span>
+                    <span>{stockDisplayName(stock.code, stock.name, locale)}</span>
                     <strong style={{ color: tint(stock.pct) }}>{change(stock.pct)}</strong>
                   </button>
                 ) : (

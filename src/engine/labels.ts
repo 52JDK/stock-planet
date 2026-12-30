@@ -5,7 +5,7 @@ import type { HUDState } from '../store'
 import type { Lights } from './lights'
 import type { Navigation } from './camera'
 import { R, clamp, smooth } from './geo'
-import { marketDisplayName } from '../i18n'
+import { marketDisplayName, stockDisplayName } from '../i18n'
 const { abs, max } = Math
 export type Tag = HTMLButtonElement & {
   item?: Target | null
@@ -305,14 +305,14 @@ export function createLabels(
       holder.scale.setScalar(clamp(distance / 27, 0.11, 1))
       mk.xy = project(tmpVec.copy(s.pos).addScaledVector(s.normal, (h + 0.3) * holder.scale.y))
     }
-    const caption = (s: Stock) => s.name + ' ' + (s.pct >= 0 ? '+' : '') + s.pct.toFixed(1) + '%'
+    const caption = (s: Stock) => stockDisplayName(s.code, s.name, state.locale) + ' ' + (s.pct >= 0 ? '+' : '') + s.pct.toFixed(1) + '%'
     if (observed && wide < 1) {
       const xy = project(observed.pos)
       if (xy) {
         label(
           observed,
           xy,
-          observed.name + ' ' + change(observed.pct),
+          stockDisplayName(observed.code, observed.name, state.locale) + ' ' + change(observed.pct),
           'beacon-tag stock-focus-tag',
           1 - wide,
         )

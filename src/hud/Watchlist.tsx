@@ -1,6 +1,6 @@
 import type { Stock } from '../market/types'
 import { change, tint } from '../market/filters'
-import { marketDisplayName, messages, type Locale } from '../i18n'
+import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { Flyout } from './Flyout'
 
 export type WatchMode = 'sample' | 'local' | 'session'
@@ -64,7 +64,7 @@ export function Watchlist({
                   }}
                 >
                   <span>
-                    {s.name}
+                    {stockDisplayName(s.code, s.name, locale)}
                     <small>
                       {marketDisplayName(s.m.id, s.m.name, locale)} · {s.code}
                     </small>

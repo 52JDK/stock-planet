@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import type { Universe, Target } from '../market/types'
 import { searchTargets } from '../market/filters'
-import { marketDisplayName, messages, type Locale } from '../i18n'
+import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 
 export function Search({
   locale = 'zh',
@@ -138,7 +138,7 @@ export function Search({
               <span>
                 {market
                   ? marketDisplayName(target.id, target.name, locale)
-                  : target.name + '　' + target.code}
+                  : stockDisplayName(target.code, target.name, locale) + '　' + target.code}
               </span>
               <small>
                 {market

@@ -2,16 +2,47 @@ import * as THREE from 'three'
 import { R, clamp, smooth } from './geo'
 import type { Market, City } from '../market/types'
 const { PI, min, max, sin } = Math
+
+const arcVertex = `
+attribute float aProgress;
+varying float vProgress;
+void main() {
+  vProgress = aProgress;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+
+const arcFragment = `
+varying float vProgress;
+uniform vec3 uColor;
+uniform float uOpacity;
+uniform float uTime;
+uniform float uPhase;
+void main() {
+  // Smooth taper at both ends so arcs never stab abruptly into the map surface.
+  float ends = pow(sin(clamp(vProgress, 0.0, 1.0) * 3.14159265), 1.15);
+  float head = fract(uPhase + uTime);
+  float dist = min(abs(vProgress - head), 1.0 - abs(vProgress - head));
+  float pulse = exp(-dist * dist * 95.0);
+  float alpha = (ends * 0.58 + pulse * ends * 0.85) * uOpacity;
+  if (alpha < 0.004) discard;
+  vec3 col = mix(uColor, vec3(0.92, 0.98, 1.0), pulse * 0.65);
+  gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+}
+`
+
 export function createRoutes(scene: THREE.Object3D, markets: Market[], cyanPulseTex: THREE.Texture) {
   const routes: ReturnType<typeof arc>[] = []
   function arc(from: City, to: City, i: number, world = false) {
-    let a = from.pos.clone().normalize(),
-      b = to.pos.clone().normalize(),
-      angle = Math.acos(clamp(a.dot(b), -1, 1))
-    let points = []
+    const a = from.pos.clone().normalize()
+    const b = to.pos.clone().normalize()
+    const angle = Math.acos(clamp(a.dot(b), -1, 1))
+    const points: THREE.Vector3[] = []
+    const progress = new Float32Array(65)
     for (let k = 0; k <= 64; k++) {
-      let t = k / 64,
-        amp = world ? min(43, angle * 41) : (3.6 + (i % 3) * 1.1) * from.m.scale
+      const t = k / 64
+      progress[k] = t
+      const amp = world ? min(43, angle * 41) : (3.6 + (i % 3) * 1.1) * from.m.scale
       points.push(
         a
           .clone()
@@ -22,15 +53,22 @@ export function createRoutes(scene: THREE.Object3D, markets: Market[], cyanPulse
       )
     }
     const curve = new THREE.CatmullRomCurve3(points)
-    const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(points),
-      new THREE.LineBasicMaterial({
-        color: world ? 0xbda5ff : 0x38bdf8,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    )
+    const geo = new THREE.BufferGeometry().setFromPoints(points)
+    geo.setAttribute('aProgress', new THREE.BufferAttribute(progress, 1))
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(world ? 0xbda5ff : 0x38bdf8) },
+        uOpacity: { value: 0.5 },
+        uTime: { value: 0 },
+        uPhase: { value: (i * 0.17) % 1 },
+      },
+      vertexShader: arcVertex,
+      fragmentShader: arcFragment,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+    const line = new THREE.Line(geo, mat)
     const orb = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: cyanPulseTex,
@@ -41,7 +79,7 @@ export function createRoutes(scene: THREE.Object3D, markets: Market[], cyanPulse
       }),
     )
     scene.add(line, orb)
-    return { curve, line, orb, world, i, from }
+    return { curve, line, mat, orb, world, i, from }
   }
   for (const m of markets) {
     const pairs =
@@ -99,16 +137,18 @@ export function createRoutes(scene: THREE.Object3D, markets: Market[], cyanPulse
     market: Market | null = null,
   ) {
     const local = 1 - smooth(170, 325, z)
-    for (let { line, orb, from, curve, world, i } of routes) {
+    for (const { line, mat, orb, from, curve, world, i } of routes) {
       line.visible = world ? cross : rotation && local > 0 && (!market || market === from.m)
       orb.visible = line.visible && !focused
       if (!line.visible) continue
-      line.material.opacity = (world ? 0.64 : (market ? 0.62 : 0.3) * local) * (focused ? 0.28 : 1)
+      const speed = 0.105 + (i % 3) * 0.024
+      mat.uniforms.uOpacity.value = (world ? 0.68 : (market ? 0.56 : 0.3) * local) * (focused ? 0.25 : 1)
+      mat.uniforms.uTime.value = visualTime * speed
       if (!orb.visible) continue
-      let size = world ? 1.5 + farView * 2.1 : 1.1 * max(from.m.scale, 0.24, z / 82)
-      orb.material.opacity = world ? 1 : local
+      const size = world ? 1.5 + farView * 2.1 : 1.05 * max(from.m.scale, 0.24, z / 82)
+      orb.material.opacity = (world ? 0.95 : local * 0.85)
       orb.scale.set(size, size, size)
-      curve.getPointAt((i * 0.17 + visualTime * (0.105 + (i % 3) * 0.024)) % 1, orb.position)
+      curve.getPointAt((i * 0.17 + visualTime * speed) % 1, orb.position)
     }
   }
 }
