@@ -182,7 +182,7 @@ The project maintains its own [location mappings and reference exchange rates](.
 
 - **Rotate**: the space view auto-rotates. Horizontal flicks keep the axis fixed and add inertia; holding still brakes. Hold `Shift` while dragging for free rotation; press `4` to reset. Near the ground, dragging stops on release.
 - **Zoom and cameras**: scroll or pinch to zoom; `1` A-shares, `2` US, `3` Eurasia, `4` space. “卫星俯视 / 切到弧面” toggles between nadir and horizon views; zooming in settles into a true 90° nadir.
-- **Reading the globe**: hover a market light or label for a preview, click to fly in; click a stock for its detail card. Nearby labels blur when a stock is focused but stay clickable.
+- **Reading the globe**: click a market to fly in. Each red, green or grey dot represents a stock. Hover to see its ticker, change and name. Click or tap for details and zoom in to separate crowded points. Nearby labels dim but remain clickable.
 - **Search**: press `/` to focus, type a market name/alias (e.g. “港股”, “美股”), sector, stock name, or code, then `Enter`.
 - **Shortcuts**: `Esc` stops a flight or returns to the stock's market; arrow keys pan; `+`/`-` zoom.
 - **Day/night line**: the “晨昏线” layer is computed from device UTC time and does not indicate market hours.

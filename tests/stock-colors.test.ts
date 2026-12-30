@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { Scene, Points, Color } from 'three'
+import { Scene, Points, Color, NormalBlending, type ShaderMaterial } from 'three'
 import { createLights } from '../src/engine/lights'
 import { createTestUniverse } from './fixtures'
 import { quoteColor } from '../src/market/palette'
@@ -23,6 +23,8 @@ it('同一市场的上涨和下跌个股在全景与近景保持各自的颜色'
       if (o instanceof Points && o.geometry.hasAttribute('aColor')) particles = o
     })
     expect(particles).toBeDefined()
+    expect(particles!.geometry.getAttribute('position').count).toBe(data.stocks.length)
+    expect((particles!.material as ShaderMaterial).blending).toBe(NormalBlending)
     expect(particles!.geometry.hasAttribute('aMarketColor')).toBe(false)
     const color = particles!.geometry.getAttribute('aColor')
     for (const cnColors of [true, false]) {

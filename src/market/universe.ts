@@ -1,3 +1,4 @@
+import { placeHeadquarters } from './headquarters'
 import { R, basis, ground, hash, ll } from '../engine/geo'
 import type { City, Market, Stock, Universe } from './types'
 import type { LiveQuote, LiveSnapshot } from './live'
@@ -322,7 +323,7 @@ function sameRoster(data: Universe, snapshot: LiveSnapshot) {
       const prev = byCode.get(quote.code)
       if (!prev) return false
       // Rebuild if newly enriched HQ coordinates appeared for previously unmapped stocks.
-      if ((quote.hqLon !== undefined) !== (prev.hqLon !== undefined)) return false
+      if (quote.hqLon !== prev.hqLon || quote.hqLat !== prev.hqLat) return false
     }
   }
   return true
@@ -420,7 +421,6 @@ export function syncUniverseFromSnapshot(
     }
 
     const landmarkCountPerCity = new Array(market.groups.length).fill(0)
-    const marketStocks: Stock[] = []
 
     incoming.forEach((quote, rank) => {
       const idx = allStocks.length
@@ -484,37 +484,10 @@ export function syncUniverseFromSnapshot(
       if (isLandmark) landmarks.push(stock)
       city.items.push(stock)
       market.stocks.push(stock)
-      marketStocks.push(stock)
       allStocks.push(stock)
     })
 
-    // Compute real HQ coordinates with golden-angle spiral jitter per city,
-    // placing the largest-cap companies right at the city center.
-    const byCity = new Map<string, Stock[]>()
-    for (const stock of marketStocks) {
-      if (stock.hqLon === undefined || stock.hqLat === undefined) continue
-      const bucket = `${stock.hqLon.toFixed(2)},${stock.hqLat.toFixed(2)}`
-      const list = byCity.get(bucket)
-      if (list) list.push(stock)
-      else byCity.set(bucket, [stock])
-    }
-    const cityStep = max(0.11, min(0.28, 0.25 * market.scale))
-    for (const group of byCity.values()) {
-      group.sort((a, b) => b.marketCapUsd - a.marketCapUsd || b.turnover - a.turnover)
-      const frame = basis(group[0].hqLon!, group[0].hqLat!)
-      group.forEach((stock, rankInCity) => {
-        const spiralR = rankInCity === 0 ? 0 : sqrt(rankInCity) * cityStep
-        const spiralAngle = rankInCity * 2.399963229728653
-        const geoPos = ground(
-          frame,
-          cos(spiralAngle) * spiralR,
-          sin(spiralAngle) * spiralR,
-          0.055,
-        )
-        stock.geoPos = geoPos
-        stock.geoNormal = geoPos.clone().normalize()
-      })
-    }
+    placeHeadquarters(market)
 
     market.count = market.stocks.length
     market.open = openSet.has(market.id)

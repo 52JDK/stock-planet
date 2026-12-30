@@ -1,6 +1,6 @@
 varying vec3 p;
 uniform sampler2D mapData;
-uniform float farView, day, orbit, cityPalette, overhead;
+uniform float farView, day, orbit, overhead;
 uniform vec3 sun;
 
 void main() {
@@ -41,20 +41,11 @@ void main() {
   // geometry never looks jagged or washed-out, paired with a delicate fine coordinate grid.
   float fineLat = smoothstep(.991, 1., abs(sin(n.y * 113.097)));
   float fineLon = smoothstep(.991, 1., abs(sin(atan(n.x, n.z) * 72.)));
-  float overheadGrid = max(fineLat, fineLon) * overhead * (.14 + .22 * mask.r);
+  float overheadGrid = max(fineLat, fineLon) * overhead * (.055 + .09 * mask.r);
   col += overhead * (vec3(.018, .032, .048) * mask.r + vec3(.014, .026, .040) * mask.g);
   col += vec3(.032, .078, .120) * overheadGrid;
   float coast = 1. - smoothstep(.0, max(.09, fwidth(mask.r) * 1.45), abs(mask.r - .5));
   col += overhead * vec3(.048, .105, .155) * (coast * .68 + .12 * mask.g);
-
-  // Refined ambient city texture: cohesive champagne-gold & cool-cyan base with subtle
-  // market tint so live stock lights stand out cleanly without visual clutter.
-  float district = sin(231. * n.x + 156. * n.z + 2.8 * sin(158. * n.y))
-                 + sin(217. * n.y - 93. * n.x + 2. * sin(91. * n.z));
-  vec3 marketTint = mix(vec3(.08, .88, .68), vec3(1., .22, .34), smoothstep(-.54, .54, district * cityPalette));
-  vec3 architectural = mix(vec3(.45, .74, .98), vec3(1., .80, .52), smoothstep(-.6, .6, district));
-  vec3 lamps = mix(architectural, marketTint, .38);
-  col += lamps * min(1., mask.b * 1.55) * (farView * .36 + overhead * .18);
 
   // Optional UTC daylight terminator.
   col += vec3(.045, .13, .19) * light * (.6 + mask.r);

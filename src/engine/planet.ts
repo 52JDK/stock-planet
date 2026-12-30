@@ -29,7 +29,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
   })
   renderer.setClearColor(0x010308, 1)
   container.appendChild(renderer.domElement)
-  const earth = createEarth(scene, data.markets)
+  const earth = createEarth(scene)
   const nav = createNavigation(camera, data.markets, store, veil, altitude)
 
   let pixelRatio = 1
@@ -94,6 +94,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     renderer.setPixelRatio(pixelRatio)
     renderer.setSize(width, height)
     lights.lightUniforms.uPixelRatio.value = pixelRatio
+    lights.lightUniforms.uViewHeight.value = height
     earth.setPixelRatio(pixelRatio)
     nav.resize(width, height)
     overlay.resize(width, height)
@@ -130,7 +131,6 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
       nav.viewDepth,
       state.daylight,
       dt,
-      state.cnColors,
       nav.cam.overhead,
       visualTime,
       state.calm,

@@ -5,6 +5,7 @@ import type { HUDState } from '../store'
 import type { Lights } from './lights'
 import type { Navigation } from './camera'
 import { R, clamp, smooth } from './geo'
+import { pickStock } from './pickStock'
 import { marketDisplayName, stockDisplayName } from '../i18n'
 const { abs, max } = Math
 export type Tag = HTMLButtonElement & {
@@ -22,14 +23,21 @@ export interface Bounds {
 export function createLabels(
   camera: PerspectiveCamera,
   labelsLayer: HTMLElement,
-  { markets, cities }: Universe,
+  { markets, cities, stocks }: Universe,
   { marks }: Lights,
   navigation: Navigation,
   bounds: Bounds,
 ) {
   const { cam, go } = navigation
+  let hoveredStock: Stock | null = null
+  const tooltip = document.createElement('div')
+  tooltip.className = 'stock-hover'
+  tooltip.hidden = true
+  labelsLayer.appendChild(tooltip)
   const pointer = { x: -1000, y: -1000, moved: false, tag: null as Tag | null }
   const clear = () => {
+    hoveredStock = null
+    tooltip.hidden = true
     pointer.x = pointer.y = -1000
     pointer.moved = false
     pointer.tag = null
@@ -89,6 +97,7 @@ export function createLabels(
   }
 
   function dispose() {
+    tooltip.remove()
     events.abort()
     ro?.disconnect()
   }
@@ -369,6 +378,33 @@ export function createLabels(
           )
       }
     } else navigation.hoverMarket(null, dt)
+    if (state.spaceView || pointer.tag || (!market && navigation.viewDepth > 77)) {
+      hoveredStock = null
+    } else if (pointer.moved) {
+      hoveredStock = pickStock(stocks, project, pointer.x, pointer.y, state.spotlight !== 'all', 6)
+    }
+    tooltip.hidden = !hoveredStock
+    if (hoveredStock) {
+      const xy = project(hoveredStock.pos)
+      if (!xy || Math.hypot(xy[0] - pointer.x, xy[1] - pointer.y) > 6 ||
+          (state.spotlight !== 'all' && !hoveredStock.active)) {
+        hoveredStock = null
+        tooltip.hidden = true
+      } else {
+        const s = hoveredStock
+        const text = `${s.code}  ${change(s.pct)} · ${stockDisplayName(s.code, s.name, state.locale)}`
+        if (tooltip.textContent !== text) tooltip.textContent = text
+        tooltip.style.borderColor = tint(s.pct)
+        tooltip.style.left = `${clamp(xy[0], 114, W - 114)}px`
+        tooltip.style.top = `${xy[1] < topLimit + 44 ? xy[1] + 16 : xy[1] - 44}px`
+        drewLines = true
+        ink.beginPath()
+        ink.arc(xy[0], xy[1], 6, 0, Math.PI * 2)
+        ink.lineWidth = 1.4
+        ink.strokeStyle = '#ffffff'
+        ink.stroke()
+      }
+    }
     pointer.moved = false
     if (!observed && beams && wide < 1) {
       const geoMode = Boolean(state.geoLayout && market && market.geoHubs.length > 0)

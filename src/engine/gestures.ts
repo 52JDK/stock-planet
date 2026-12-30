@@ -1,5 +1,6 @@
 import { type Vector3 } from 'three'
 import { globeDistance } from './arcball'
+import { pickStock } from './pickStock'
 import { R, coords, clamp } from './geo'
 import type { Stock, Target } from '../market/types'
 import { presets, type HUDStore } from '../store'
@@ -20,7 +21,7 @@ export function bindGestures(
   const { hit, nearby, enter, fly, zoom, pan, go, presetTo } = nav
   const pointers = new Map<number, Pointer>()
   const getItem = (e: Event) => (e.target as Element).closest<Tag>('button')?.item
-  function clickAt(x: number, y: number) {
+  function clickAt(x: number, y: number, touch: boolean) {
     const state = store.getState()
     let p = hit(x, y)
     if (!p) {
@@ -38,19 +39,7 @@ export function bindGestures(
       else fly(lon, lat, 48)
       return
     }
-    let found = null,
-      lim = 144
-    const pool = state.market ? state.market.stocks : ALL_STOCKS
-    for (let s of pool) {
-      if (state.spotlight !== 'all' && !s.active) continue
-      const xy = project(s.pos)
-      if (!xy) continue
-      let d = (xy[0] - x) ** 2 + (xy[1] - y) ** 2
-      if (d < lim) {
-        lim = d
-        found = s
-      }
-    }
+    const found = pickStock(ALL_STOCKS, project, x, y, state.spotlight !== 'all', touch ? 12 : 6)
     if (found) go(found)
   }
   function wheel(e: WheelEvent) {
@@ -107,7 +96,7 @@ export function bindGestures(
       if (e.clientX !== point.x || e.clientY !== point.y) move(e)
       if (!moved) {
         if (point.item) go(point.item)
-        else clickAt(e.clientX, e.clientY)
+        else clickAt(e.clientX, e.clientY, e.pointerType === 'touch')
       }
     }
     pointers.delete(e.pointerId)

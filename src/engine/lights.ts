@@ -10,7 +10,7 @@ import { matchesSpotlight, getNightLuminance, getCapSize, type Highlight } from 
 import { applyLayoutMode } from '../market/universe'
 import type { Stock, Universe } from '../market/types'
 import { createRoutes } from './routes'
-const { max, min, abs, PI } = Math
+const { max, min, PI } = Math
 export type Lights = ReturnType<typeof createLights>
 export function createLights(
   scene: THREE.Scene,
@@ -36,27 +36,9 @@ export function createLights(
     return t
   }
 
-  const cityHazeTex = createSoftRadialTex('#ffffff', '#ffffff')
   const cyanPulseTex = createSoftRadialTex('#ffffff', '#38bdf8')
 
   const upVec = new V(0, 1, 0)
-  const hazes = cities.map((c) => {
-    const size = c.spread * 2.4
-    const haze = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({
-        map: cityHazeTex,
-        transparent: true,
-        opacity: 0.3,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    )
-    haze.position.copy(c.pos)
-    haze.quaternion.setFromUnitVectors(new V(0, 0, 1), c.pos.clone().normalize())
-    group.add(haze)
-    return haze
-  })
   const lightPos = new Float32Array(TOTAL_STOCKS * 3)
   const spacing = new THREE.BufferAttribute(new Float32Array(TOTAL_STOCKS),1)
   const lightCol = new Float32Array(TOTAL_STOCKS * 3)
@@ -88,8 +70,10 @@ export function createLights(
 
   const lightUniforms = {
     uOverview: { value: 0 },
+    uFiltered: { value: 0 },
     uTime: { value: 0 },
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+    uViewHeight: { value: window.innerHeight || 800 },
     uFocus: { value: 0 },
     uFocusPosition: { value: new V() },
   }
@@ -100,7 +84,6 @@ export function createLights(
     fragmentShader: pointFragment,
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
   })
 
   const lightsPoints = new THREE.Points(lightsGeo, lightsMat)
@@ -165,6 +148,7 @@ export function createLights(
     }
   }
   function sync(state: Highlight, observed: Stock | null) {
+    lightUniforms.uFiltered.value = Number(state.spotlight !== 'all')
     lightUniforms.uFocus.value = Number(!!observed)
     if (observed) lightUniforms.uFocusPosition.value.copy(observed.pos)
     const pos = new THREE.Color(quoteColor(1, state.cnColors))
@@ -176,14 +160,6 @@ export function createLights(
       const sample = quoted.length ? quoted : m.stocks
       m.pct = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
       m.show = m.stocks.some((s) => matchesSpotlight(s, state))
-    }
-    for (const [index, c] of cities.entries()) {
-      const quoted = c.items.filter((s) => !s.missing)
-      const sample = quoted.length ? quoted : c.items
-      const v = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
-      hazes[index].material.color.copy(direction(v))
-      const base = sample.length ? (state.spotlight === 'all' ? 0.24 + min(0.28, abs(v) * 0.11) : 0.04) : 0
-      hazes[index].userData.strength = observed ? base * 0.5 : base
     }
     for (const s of ALL_STOCKS) {
       const i = s.idx,
@@ -219,11 +195,6 @@ export function createLights(
   function animate(t: number, z: number, all: boolean) {
     lightUniforms.uTime.value = t
     lightUniforms.uOverview.value = all ? smooth(160, 365, z) : 0
-    const fade = 1 - smooth(135, 285, z)
-    for (const haze of hazes) {
-      haze.visible = fade > 0
-      if (haze.visible) haze.material.opacity = haze.userData.strength * fade
-    }
   }
   function dispose() {
     const geometries = new Set<THREE.BufferGeometry>()
@@ -243,7 +214,6 @@ export function createLights(
     })
     geometries.forEach((g) => g.dispose())
     materials.forEach((m) => m.dispose())
-    cityHazeTex.dispose()
     cyanPulseTex.dispose()
     scene.remove(group)
   }

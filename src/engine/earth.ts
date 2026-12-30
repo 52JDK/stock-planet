@@ -6,11 +6,10 @@ import starVertex from './shaders/starVertex.glsl?raw'
 import starFragment from './shaders/starFragment.glsl?raw'
 import * as THREE from 'three'
 import { R, ll, hash, smooth } from './geo'
-import type { Market } from '../market/types'
 import land from './land-110m.json'
 import { createSpaceEvents } from './spaceEvents'
-const { sin, cos, PI, abs, min, exp } = Math
-export function createEarth(scene: THREE.Scene, markets: Market[]) {
+const { sin, cos, PI, abs, exp } = Math
+export function createEarth(scene: THREE.Scene) {
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
     const o = new THREE.Mesh(geo, mat)
     scene.add(o)
@@ -104,7 +103,7 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
   stars.renderOrder = -2
   stars.frustumCulled = false
   scene.add(stars)
-  // Coastline mask from world-atlas land-110m. Red = land, green = coast, blue = ambient city texture.
+  // Coastline mask from world-atlas land-110m. Red = land, green = coast. Only the stock layer draws lights.
   const atlas = document.createElement('canvas')
   atlas.width = 4096
   atlas.height = 2048
@@ -139,88 +138,6 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
     }
   }
   ctx.resetTransform()
-  const pixels = ctx.getImageData(0, 0, 4096, 2048)
-  for (const [lon, lat] of [
-    ...markets.map((m) => [m.x, m.y]),
-    [-122, 38],
-    [-118, 34],
-    [-74, 41],
-    [-87, 42],
-    [-82, 28],
-    [-101, 22],
-    [-77, -12],
-    [-58, -34],
-    [-70, -33],
-    [-73, 4],
-    [-123, 49],
-    [-79, 44],
-    [-63, 45],
-    [-46, -23],
-    [-91, 31],
-    [-84, 33],
-    [-99, 20],
-    [37, 55],
-    [30, 60],
-    [28, 41],
-    [31, 30],
-    [36, -1],
-    [3, 7],
-    [28, -26],
-    [18, -34],
-    [10, 36],
-    [12, 42],
-    [19, 52],
-    [5, 52],
-    [19, 59],
-    [-4, 40],
-    [-8, 39],
-    [59, 58],
-    [52, 36],
-    [72, 30],
-    [90, 24],
-    [100, 14],
-    [106, -6],
-    [121, 15],
-    [115, -32],
-    [174, -37],
-    [153, -27],
-    [140, 38],
-    [121, 31],
-    [116, 40],
-    [114, 23],
-    [82, 16],
-    [67, 25],
-    [55, 25],
-    [130, 48],
-    [136, 35],
-    [87, 55],
-    [22, 45],
-    [15, 49],
-    [23, 39],
-    [106, 30],
-    [107, 16],
-    [76, 12],
-    [-157, 21],
-    [-149, 61],
-    [-123, 54],
-    [179, -17],
-  ]) {
-    for (let j = 1; j <= 2200; j++) {
-      // A diffuse network of small settlements with denser cores.
-      const group = j % 54,
-        a = hash(group * 27 + lon) * 6.28,
-        r = hash(group * 37 + lat) ** 1.45 * 89
-      const angle = hash(j * 11 + lat) * 6.28,
-        offset = hash(j * 97 + lon) ** 1.8 * (group % 5 ? 16 : 39)
-      const x = Math.floor(((lon + 180) * 4096) / 360 + (cos(a) * r + cos(angle) * offset) * 1.15)
-      const y = Math.floor(((90 - lat) * 2048) / 180 + sin(a) * r * 0.83 + sin(angle) * offset)
-      if (x < 0 || x >= 4096 || y < 0 || y >= 2048) continue
-      const n = (4096 * y + x) * 4
-      if (pixels.data[n] > 125)
-        pixels.data[n + 2] = min(255, pixels.data[n + 2] + hash(j * 3 + lat) * 230)
-    }
-  }
-  ctx.putImageData(pixels, 0, 0)
   const masks = new THREE.CanvasTexture(atlas)
   masks.wrapS = THREE.RepeatWrapping
   const uniform = {
@@ -229,7 +146,6 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
     orbit: { value: 0 },
     overhead: { value: 0 },
     day: { value: 0 },
-    cityPalette: { value: 1 },
     sun: { value: ll(65, 12) },
   }
   const glslVertex = surfaceVertex
@@ -269,12 +185,10 @@ export function createEarth(scene: THREE.Scene, markets: Market[]) {
     z: number,
     daylight: boolean,
     dt: number,
-    cnColors: boolean,
     overhead: number,
     visualTime = 0,
     calm = false,
   ) {
-    uniform.cityPalette.value = cnColors ? 1 : -1
     stars.position.copy(camera.position)
     skyBasis ??= camera.quaternion.clone().invert()
     // Subtle cosmic parallax instead of rigidly pasting stars to the camera.

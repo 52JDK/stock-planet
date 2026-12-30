@@ -1,16 +1,15 @@
 varying vec3 vColor;
 varying float vAlpha;
-varying float vDefocus;
-varying float vGlow;
-uniform float uOverview;
+varying float vDistant;
+
 void main() {
-  float radius = length(gl_PointCoord-vec2(.5));
-  float d = radius * (1. + 1.5*vGlow);
-  float core = 1.-smoothstep(.02,.24,d);
-  float halo = pow(max(0.,1.-2.*d),2.2);
-  float diffuse = .40 * pow(max(0.,1.-2.*d),1.65);
-  vec3 color = mix(vColor,vec3(1.),core*mix(.37,.12,uOverview)*(1.-vDefocus));
-  float alpha = mix(halo*.82+core*.95, diffuse, vDefocus);
-  float glow = .53*vGlow*exp(-19.*radius*radius);
-  gl_FragColor = vec4(color,clamp((alpha+glow)*vAlpha,0.,1.));
+  float r = length(gl_PointCoord - vec2(.5));
+  // A fine dark rim separates adjacent stocks. Standard alpha compositing
+  // keeps many overlapping red/green samples from clipping to white.
+  float aa = min(.18, .52 * fwidth(r));
+  float disk = 1. - smoothstep(.31 - aa, .31 + aa, r);
+  float rim = 1. - smoothstep(.44 - aa, .44 + aa, r);
+  float pin = 1. - smoothstep(.04, .47, r);
+  vec3 color = mix(vec3(.01, .035, .065), linearToOutputTexel(vec4(vColor,1.)).rgb, mix(disk, 1., vDistant));
+  gl_FragColor = vec4(color, vAlpha * mix(rim, pin, vDistant));
 }

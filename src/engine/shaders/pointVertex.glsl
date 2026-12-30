@@ -5,33 +5,38 @@ attribute float aAlpha;
 attribute float aSeed;
 varying vec3 vColor;
 varying float vAlpha;
-varying float vDefocus;
-varying float vGlow;
+varying float vDistant;
 uniform float uTime;
 uniform float uPixelRatio;
+uniform float uViewHeight;
 uniform float uOverview;
+uniform float uFiltered;
 uniform float uFocus;
 uniform vec3 uFocusPosition;
 
 void main() {
-  float twinkle = .90+.10*sin(uTime*2.4+aSeed);
-  vec4 mv = modelViewMatrix*vec4(position,1.);
-  float k = smoothstep(60.,350.,-mv.z);
-  vColor = aColor;
-  vDefocus = uFocus * step(.001, distance(position, uFocusPosition));
-  float nearSize = aSize*min(2.6,56./max(7.,-mv.z));
-  // Give a soft glow aura to stocks with strong price moves (high luminance),
-  // while calm large-cap dots stay crisp so size cleanly reads as market cap.
-  vGlow = k * smoothstep(0.58, 0.96, aAlpha);
-  float width = mix(nearSize, 1.85 + aSize * 0.58, k);
-  gl_PointSize = uPixelRatio * width * (1.+vGlow*1.5) * mix(1.,1.8,vDefocus);
-  float viewCos = dot(normalize(position),normalize(cameraPosition-position));
-  if (viewCos < -0.04) {
-    gl_PointSize = 0.0;
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vec4 mv = modelViewMatrix * vec4(position, 1.);
+  float viewCos = dot(normalize(position), normalize(cameraPosition - position));
+  if (viewCos < -.04) {
+    gl_PointSize = 0.;
+    gl_Position = vec4(2., 2., 2., 1.);
     return;
   }
-  float limbFade = mix(1.,smoothstep(.015,.42,viewCos),k);
-  vAlpha = aAlpha*mix(twinkle,.58,k)*mix(1.,aSpacing,uOverview)*limbFade;
-  gl_Position = projectionMatrix*mv;
+
+  // Keep small caps legible at market scale, then shrink to pinpoints in orbit.
+  float pxPerUnit = .5 * uViewHeight * projectionMatrix[1][1] / max(1., -mv.z);
+  vDistant = 1. - smoothstep(3., 11., pxPerUnit);
+  float farSize = (1.55 + .25 * aSize) * clamp(sqrt(pxPerUnit * .40), .55, 1.15);
+  float nearSize = (2.9 + .53 * aSize) * clamp(sqrt(pxPerUnit / 19.), .85, 2.);
+  float width = mix(nearSize, farSize, vDistant);
+  gl_PointSize = max(2., uPixelRatio * width);
+
+  vColor = aColor;
+  float dim = uFocus * step(.001, distance(position, uFocusPosition));
+  float orbitAlpha = (.085 + .72 * aAlpha) * mix(1., aSpacing, uOverview);
+  float alpha = mix(.55 + .45 * aAlpha, orbitAlpha, vDistant);
+  alpha = mix(alpha, aAlpha, uFiltered);
+  float limbFade = mix(1., smoothstep(.015, .42, viewCos), vDistant);
+  vAlpha = alpha * limbFade * (1. - .38 * dim) * (.98 + .02 * sin(uTime * 1.2 + aSeed));
+  gl_Position = projectionMatrix * mv;
 }
