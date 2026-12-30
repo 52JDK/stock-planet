@@ -27,7 +27,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     alpha: false,
     powerPreference: 'high-performance',
   })
-  renderer.setClearColor(0x010308, 1)
+  renderer.setClearColor(0x000103, 1)
   container.appendChild(renderer.domElement)
   const earth = createEarth(scene)
   const nav = createNavigation(camera, data.markets, store, veil, altitude)

@@ -382,7 +382,7 @@ export function createSpaceEvents(scene: THREE.Scene) {
       moonUniforms.uOpacity.value = Math.min(1, bodyAlpha * 1.15)
     }
 
-    const coronaAlpha = orbit * (0.24 + 0.58 * deepSpace)
+    const coronaAlpha = orbit * deepSpace * 0.45
     coronaMesh.visible = coronaAlpha > 0.03
     if (coronaMesh.visible) {
       camera.getWorldDirection(forward).normalize()

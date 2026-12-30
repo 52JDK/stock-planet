@@ -27,7 +27,7 @@ void main() {
   float pxPerUnit = .5 * uViewHeight * projectionMatrix[1][1] / max(1., -mv.z);
   vDistant = 1. - smoothstep(3., 11., pxPerUnit);
   float prominence = smoothstep(2., 8., aSize);
-  float farSize = (1.85 + 2.45 * prominence + .55 * aAlpha) * clamp(sqrt(pxPerUnit * .40), .55, 1.15);
+  float farSize = (2.15 + 3.05 * prominence + .75 * aAlpha) * clamp(sqrt(pxPerUnit * .40), .58, 1.22);
   float nearSize = (2.9 + .53 * aSize) * clamp(sqrt(pxPerUnit / 19.), .85, 2.);
   float width = mix(nearSize, farSize, vDistant);
   gl_PointSize = max(2., uPixelRatio * width);

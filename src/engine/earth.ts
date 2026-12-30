@@ -158,7 +158,7 @@ export function createEarth(scene: THREE.Scene) {
     }),
   )
   add(
-    new THREE.SphereGeometry(R + 52, 96, 64),
+    new THREE.SphereGeometry(R + 240, 96, 64),
     new THREE.ShaderMaterial({
       uniforms: uniform,
       vertexShader: glslVertex,
