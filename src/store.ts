@@ -28,6 +28,7 @@ export interface HUDState {
   preset: Preset | ''
   overhead: boolean
   beams: boolean
+  geoLayout: boolean
   rotation: boolean
   cross: boolean
   daylight: boolean
@@ -45,6 +46,7 @@ export function createHUDStore(calm: boolean) {
     preset: 'world',
     overhead: true,
     beams: true,
+    geoLayout: true,
     rotation: true,
     cross: false,
     daylight: false,

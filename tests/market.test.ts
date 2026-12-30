@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createTestUniverse } from './fixtures'
-import { getNightLuminance, matchesSpotlight, searchTargets } from '../src/market/filters'
+import { getCapSize, getNightLuminance, matchesSpotlight, searchTargets } from '../src/market/filters'
+import { applyLayoutMode } from '../src/market/universe'
 import { marketBreadth } from '../src/market/summary'
-import { R } from '../src/engine/geo'
+import { R, coords } from '../src/engine/geo'
 
 const data = createTestUniverse()
 describe('真实市场快照基准', () => {
@@ -55,5 +56,29 @@ describe('真实市场快照基准', () => {
     })
     expect(marketBreadth([flat]).leader).toBeUndefined()
     expect(marketBreadth([flat]).laggard).toBeUndefined()
+  })
+  it('点大小由美元市值决定，亮度由涨跌幅度决定，二者解耦', () => {
+    const base = data.stocks.find((s) => !s.isWatch)!
+    const giantFlat = { ...base, marketCapUsd: 3e12, pct: 0.2 }
+    const smallSurge = { ...base, marketCapUsd: 5e8, pct: 9.5 }
+    const filter = { spotlight: 'all', cnColors: true, selectedIdx: -1 } as const
+    expect(getCapSize(giantFlat)).toBeGreaterThan(getCapSize(smallSurge) + 3)
+    expect(getNightLuminance(smallSurge, filter)).toBeGreaterThan(
+      getNightLuminance(giantFlat, filter) + 0.5,
+    )
+  })
+  it('总部地理模式将公司定位到真实总部城市，可切换回行业聚落且支持按城市搜索', () => {
+    const universe = createTestUniverse()
+    const moutai = universe.stocks.find((s) => s.key === 'CN-600519')!
+    const [lon, lat] = coords(moutai.pos)
+    expect(lon).toBeCloseTo(106.41, 1)
+    expect(lat).toBeCloseTo(27.81, 1)
+    expect(searchTargets(universe, '贵州').some((t) => 'key' in t && t.key === 'CN-600519')).toBe(
+      true,
+    )
+    applyLayoutMode(universe, false)
+    expect(moutai.pos).toBe(moutai.sectorPos)
+    applyLayoutMode(universe, true)
+    expect(moutai.pos).toBe(moutai.geoPos)
   })
 })

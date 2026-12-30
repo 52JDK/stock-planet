@@ -14,6 +14,7 @@ export interface Market {
   south: Vector3
   pos: Vector3
   groups: City[]
+  geoHubs: { name: string; pos: Vector3 }[]
   stocks: Stock[]
   pct: number
   show: boolean
@@ -37,6 +38,7 @@ export interface Quote {
   pct: number
   turnover: number
   marketCap: number
+  marketCapUsd: number
 }
 export interface Stock extends Quote {
   key: string
@@ -45,6 +47,10 @@ export interface Stock extends Quote {
   idx: number
   pos: Vector3
   normal: Vector3
+  geoPos: Vector3
+  geoNormal: Vector3
+  sectorPos: Vector3
+  sectorNormal: Vector3
   m: Market
   c: City
   tier: number
@@ -55,6 +61,9 @@ export interface Stock extends Quote {
   missing?: boolean
   currency: string
   sector: string
+  hq?: string
+  hqLon?: number
+  hqLat?: number
 }
 export interface Universe {
   markets: Market[]

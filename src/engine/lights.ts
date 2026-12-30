@@ -6,7 +6,8 @@ import beamFragment from './shaders/beamFragment.glsl?raw'
 import * as THREE from 'three'
 import { Vector3 as V } from 'three'
 import { hash,smooth } from './geo'
-import { matchesSpotlight, getNightLuminance, type Highlight } from '../market/filters'
+import { matchesSpotlight, getNightLuminance, getCapSize, type Highlight } from '../market/filters'
+import { applyLayoutMode } from '../market/universe'
 import type { Stock, Universe } from '../market/types'
 import { createRoutes } from './routes'
 const { max, min, abs, PI } = Math
@@ -74,7 +75,8 @@ export function createLights(
   }
 
   const lightsGeo = new THREE.BufferGeometry()
-  lightsGeo.setAttribute('position', new THREE.BufferAttribute(lightPos, 3))
+  const lightPosAttr = new THREE.BufferAttribute(lightPos, 3)
+  lightsGeo.setAttribute('position', lightPosAttr)
   const lightColAttr = new THREE.BufferAttribute(lightCol, 3)
   const lightSizeAttr = new THREE.BufferAttribute(lightSize, 1)
   const lightAlphaAttr = new THREE.BufferAttribute(lightAlpha, 1)
@@ -150,6 +152,18 @@ export function createLights(
   }
   const markers = new Map(landmarks.map((s) => [s, makeMark(s)]))
   const marks = [...markers.values()]
+  function syncLayout(geoLayout: boolean) {
+    applyLayoutMode({ markets, cities, stocks: ALL_STOCKS, landmarks }, geoLayout)
+    for (let i = 0; i < TOTAL_STOCKS; i++) {
+      const p = ALL_STOCKS[i].pos
+      lightPosAttr.setXYZ(i, p.x, p.y, p.z)
+    }
+    lightPosAttr.needsUpdate = true
+    for (const mark of marks) {
+      mark.holder.position.copy(mark.stk.pos)
+      mark.holder.quaternion.setFromUnitVectors(upVec, mark.stk.normal)
+    }
+  }
   function sync(state: Highlight, observed: Stock | null) {
     lightUniforms.uFocus.value = Number(!!observed)
     if (observed) lightUniforms.uFocusPosition.value.copy(observed.pos)
@@ -175,15 +189,12 @@ export function createLights(
       const i = s.idx,
         mark = markers.get(s)
       s.active = matchesSpotlight(s, state)
-      const strong =
-        s.tier === 2 || s.isWatch || abs(s.pct) > 5.15 || s.turnover > 50 || state.spotlight !== 'all'
       const lit = direction(s.pct)
-      let lum = max(s.isWatch ? 0.88 : 0, getNightLuminance(s, state))
-      if (!strong) lum *= 0.8
-      if (s === observed) lum = 1
+      const lum = getNightLuminance(s, state)
+      const size = getCapSize(s, s === observed)
       lightColAttr.setXYZ(i, lit.r, lit.g, lit.b)
       lightAlphaAttr.setX(i, lum)
-      lightSizeAttr.setX(i, 1.7 + lum * 5.9 + (s.tier === 2 ? 2.4 : 0))
+      lightSizeAttr.setX(i, size)
       if (mark) {
         mark.mat.uniforms.uColor.value.copy(lit)
         mark.ring.material.color.copy(lit)
@@ -236,5 +247,5 @@ export function createLights(
     cyanPulseTex.dispose()
     scene.remove(group)
   }
-  return { sync, markers, marks, lightUniforms, updateRoutes, animate, dispose }
+  return { sync, syncLayout, markers, marks, lightUniforms, updateRoutes, animate, dispose }
 }

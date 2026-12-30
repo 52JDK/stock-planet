@@ -1,8 +1,8 @@
 """SQLite persistence layer for Stock Planet real market data.
 
-Stores every market's latest real quotes, sector metadata, and refresh timestamps
-so restarts serve real persisted data immediately without any mock fallback, and
-idle/off-peak refreshes can incrementally expand and maintain all 36 markets.
+Stores every market's latest real quotes, sector metadata, headquarters
+coordinates, and refresh timestamps so restarts serve real persisted data
+immediately without any mock fallback.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ import hashlib
 import sqlite3
 import threading
 from pathlib import Path
+
+from geo_hq import resolve_hq, to_usd_cap
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "market.db"
 
@@ -59,6 +61,9 @@ class QuoteStore:
                     market_cap REAL NOT NULL DEFAULT 0,
                     currency TEXT NOT NULL,
                     sector TEXT NOT NULL DEFAULT '',
+                    hq_name TEXT NOT NULL DEFAULT '',
+                    hq_lon REAL,
+                    hq_lat REAL,
                     rank INTEGER NOT NULL DEFAULT 0,
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (market_id, code)
@@ -68,6 +73,14 @@ class QuoteStore:
                     ON quotes (market_id, rank, code);
                 """
             )
+            # Seamless schema migration for cached DBs created before HQ columns existed.
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(quotes)")}
+            if "hq_name" not in cols:
+                conn.execute("ALTER TABLE quotes ADD COLUMN hq_name TEXT NOT NULL DEFAULT ''")
+            if "hq_lon" not in cols:
+                conn.execute("ALTER TABLE quotes ADD COLUMN hq_lon REAL")
+            if "hq_lat" not in cols:
+                conn.execute("ALTER TABLE quotes ADD COLUMN hq_lat REAL")
 
     def save_market_quotes(
         self,
@@ -81,14 +94,19 @@ class QuoteStore:
         if not rows:
             return 0
         with self._lock, self._connect() as conn:
-            existing_meta: dict[str, tuple[str, float]] = {}
+            existing_meta: dict[str, tuple[str, float, str, float | None, float | None]] = {}
             if preserve_sector:
                 for rec in conn.execute(
-                    "SELECT code, sector, market_cap FROM quotes WHERE market_id = ?",
+                    "SELECT code, sector, market_cap, hq_name, hq_lon, hq_lat FROM quotes WHERE market_id = ?",
                     (market_id,),
                 ):
-                    if rec["sector"] or rec["market_cap"]:
-                        existing_meta[rec["code"]] = (rec["sector"], float(rec["market_cap"] or 0.0))
+                    existing_meta[rec["code"]] = (
+                        rec["sector"] or "",
+                        float(rec["market_cap"] or 0.0),
+                        rec["hq_name"] or "",
+                        rec["hq_lon"],
+                        rec["hq_lat"],
+                    )
 
             prepared = []
             seen: set[str] = set()
@@ -97,20 +115,39 @@ class QuoteStore:
                 if not code or code in seen:
                     continue
                 seen.add(code)
-                prev_sector, prev_cap = existing_meta.get(code, ("", 0.0))
+                prev_sector, prev_cap, prev_hq_name, prev_hq_lon, prev_hq_lat = existing_meta.get(
+                    code, ("", 0.0, "", None, None)
+                )
                 sector = str(row.get("sector") or "").strip() or prev_sector
                 market_cap = float(row.get("market_cap") or 0.0) or prev_cap
+                name = str(row.get("name") or code).strip()
+                row_hq_name = str(row.get("hq_name") or "").strip()
+                row_hq_lon = row.get("hq_lon")
+                row_hq_lat = row.get("hq_lat")
+                if row_hq_lon is not None and row_hq_lat is not None:
+                    hq_name, hq_lon, hq_lat = row_hq_name, float(row_hq_lon), float(row_hq_lat)
+                else:
+                    hq_name, hq_lon, hq_lat = resolve_hq(
+                        market_id,
+                        code,
+                        name,
+                        sector,
+                        (prev_hq_name, prev_hq_lon, prev_hq_lat),
+                    )
                 prepared.append(
                     (
                         market_id,
                         code,
-                        str(row.get("name") or code).strip(),
+                        name,
                         float(row["price"]),
                         float(row["pct"]),
                         float(row.get("turnover") or 0.0),
                         market_cap,
                         str(row.get("currency") or "USD"),
                         sector,
+                        hq_name,
+                        hq_lon,
+                        hq_lat,
                         rank,
                         updated_at,
                     )
@@ -124,8 +161,8 @@ class QuoteStore:
                 """
                 INSERT INTO quotes (
                     market_id, code, name, price, pct, turnover,
-                    market_cap, currency, sector, rank, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    market_cap, currency, sector, hq_name, hq_lon, hq_lat, rank, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 prepared,
             )
@@ -165,6 +202,49 @@ class QuoteStore:
                 )
                 updated += cur.rowcount
         return updated
+
+    def enrich_hq_and_cap(
+        self,
+        market_id: str,
+        enrichment: dict[str, tuple[str, float | None, float | None, float]],
+    ) -> int:
+        if not enrichment:
+            return 0
+        updated = 0
+        with self._lock, self._connect() as conn:
+            for code, (hq_name, hq_lon, hq_lat, market_cap) in enrichment.items():
+                cur = conn.execute(
+                    """
+                    UPDATE quotes
+                    SET hq_name = CASE WHEN ? != '' THEN ? ELSE hq_name END,
+                        hq_lon = CASE WHEN ? IS NOT NULL THEN ? ELSE hq_lon END,
+                        hq_lat = CASE WHEN ? IS NOT NULL THEN ? ELSE hq_lat END,
+                        market_cap = CASE WHEN ? > 0 THEN ? ELSE market_cap END
+                    WHERE market_id = ? AND code = ?
+                    """,
+                    (
+                        hq_name,
+                        hq_name,
+                        hq_lon,
+                        hq_lon,
+                        hq_lat,
+                        hq_lat,
+                        market_cap,
+                        market_cap,
+                        market_id,
+                        code,
+                    ),
+                )
+                updated += cur.rowcount
+        return updated
+
+    def count_missing_hq(self, market_id: str) -> int:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM quotes WHERE market_id = ? AND (hq_lon IS NULL OR market_cap <= 0)",
+                (market_id,),
+            ).fetchone()
+            return int(row["n"]) if row else 0
 
     def record_error(self, market_id: str, tier: str, attempt_at: str, error: str) -> None:
         with self._lock, self._connect() as conn:
@@ -207,7 +287,8 @@ class QuoteStore:
             meta_rows = conn.execute("SELECT * FROM market_meta").fetchall()
             quote_rows = conn.execute(
                 """
-                SELECT market_id, code, name, price, pct, turnover, market_cap, currency, sector
+                SELECT market_id, code, name, price, pct, turnover,
+                       market_cap, currency, sector, hq_name, hq_lon, hq_lat
                 FROM quotes
                 ORDER BY market_id ASC, rank ASC, code ASC
                 """
@@ -222,21 +303,33 @@ class QuoteStore:
             mid = row["market_id"]
             if mid not in grouped:
                 grouped[mid] = []
-            grouped[mid].append(
-                {
-                    "code": row["code"],
-                    "name": row["name"],
-                    "price": row["price"],
-                    "pct": row["pct"],
-                    "turnover": row["turnover"],
-                    "marketCap": row["market_cap"],
-                    "currency": row["currency"],
-                    "sector": row["sector"],
-                }
-            )
+            cap = float(row["market_cap"] or 0.0)
+            currency = row["currency"]
+            hq_name = row["hq_name"] or ""
+            hq_lon = row["hq_lon"]
+            hq_lat = row["hq_lat"]
+            if hq_lon is None or hq_lat is None:
+                hq_name, hq_lon, hq_lat = resolve_hq(
+                    mid, row["code"], row["name"], row["sector"] or "", (hq_name, hq_lon, hq_lat)
+                )
+            item = {
+                "code": row["code"],
+                "name": row["name"],
+                "price": row["price"],
+                "pct": row["pct"],
+                "turnover": row["turnover"],
+                "marketCap": cap,
+                "marketCapUsd": to_usd_cap(cap, currency),
+                "currency": currency,
+                "sector": row["sector"],
+            }
+            if hq_name:
+                item["hq"] = hq_name
+            if hq_lon is not None and hq_lat is not None:
+                item["hqLon"] = round(float(hq_lon), 3)
+                item["hqLat"] = round(float(hq_lat), 3)
+            grouped[mid].append(item)
 
-        # Remove markets that have not been populated yet from `markets` map,
-        # while reporting full per-market status in `marketMeta`.
         markets = {mid: rows for mid, rows in grouped.items() if rows}
         if not markets:
             return None

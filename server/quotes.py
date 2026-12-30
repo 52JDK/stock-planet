@@ -33,9 +33,11 @@ from urllib.parse import urlparse
 
 import akshare as ak
 import exchange_calendars as xcals
+import requests
 import yfinance as yf
 
 from db import DEFAULT_DB_PATH, QuoteStore
+from geo_hq import CN_PROVINCE_NODES, resolve_cn_city
 
 BASE = Path(__file__).resolve().parent
 UNIVERSE = json.loads((BASE / "global-universe.json").read_text(encoding="utf-8"))
@@ -575,6 +577,57 @@ def fetch_market(market_id: str) -> tuple[list[dict], str]:
     return fetch_screener_market(market_id, cfg), "yfinance 实时筛选"
 
 
+def _fetch_sina_province_node(node: str, province_short: str) -> dict[str, tuple[str, float | None, float | None, float]]:
+    """Fetch A-share stocks belonging to a Sina province node (returns HQ + mktcap in CNY)."""
+    out: dict[str, tuple[str, float | None, float | None, float]] = {}
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0", "Referer": "https://vip.stock.finance.sina.com.cn/"})
+    page = 1
+    while page <= 25:
+        resp = session.get(
+            "https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData",
+            params={"page": str(page), "num": "80", "sort": "symbol", "asc": "1", "node": node},
+            timeout=12,
+        )
+        if resp.status_code != 200:
+            break
+        data = resp.json()
+        if not isinstance(data, list) or not data:
+            break
+        for item in data:
+            code = str(item.get("code") or "").strip()
+            if not code.isdigit() or len(code) != 6:
+                continue
+            name = str(item.get("name") or code).strip()
+            mktcap_wan = item.get("mktcap")
+            cap_cny = round(float(mktcap_wan) * 1e4, 2) if finite(mktcap_wan) and float(mktcap_wan) > 0 else 0.0
+            resolved = resolve_cn_city(code, name, province_short)
+            if resolved:
+                out[code] = (resolved[0], resolved[1], resolved[2], cap_cny)
+        if len(data) < 80:
+            break
+        page += 1
+    return out
+
+
+def enrich_cn_hq_and_mktcap() -> int:
+    """Populate real headquarters province/city and total market cap (CNY) for all A-shares."""
+    merged: dict[str, tuple[str, float | None, float | None, float]] = {}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [
+            pool.submit(_fetch_sina_province_node, node, p_short)
+            for node, (p_short, _, _) in CN_PROVINCE_NODES.items()
+        ]
+        for fut in futures:
+            try:
+                merged.update(fut.result())
+            except Exception:
+                continue
+    if not merged:
+        return 0
+    return store.enrich_hq_and_cap("CN", merged)
+
+
 def enrich_hk_sectors() -> int:
     """Populate real GICS sectors for HK quotes already stored from AKShare."""
     cfg = MARKET_CONFIG["HK"]
@@ -610,6 +663,13 @@ def refresh_market(market_id: str) -> bool:
         saved = store.save_market_quotes(market_id, cfg["tier"], rows, src, now_iso())
         if saved > 0:
             print(f"[quotes] {market_id} ({cfg['tier']}): {saved} symbols saved ({src})", flush=True)
+            if market_id == "CN" and store.count_missing_hq("CN") > 300:
+                try:
+                    enriched = enrich_cn_hq_and_mktcap()
+                    if enriched:
+                        print(f"[quotes] CN HQ & market-cap enriched: {enriched} symbols", flush=True)
+                except Exception as err:  # noqa: BLE001
+                    print(f"[quotes] CN HQ enrichment skipped: {err}", flush=True)
             return True
         store.record_error(market_id, cfg["tier"], attempt, "0 valid quotes returned")
         return False
@@ -862,6 +922,16 @@ def run_export(
             list(pool.map(refresh_market, targets))
     else:
         print("[quotes] export: all markets fresh in SQLite cache", flush=True)
+
+    # Ensure CN has real headquarters coordinates & total market caps even when CN
+    # was already cached from an earlier run before HQ enrichment existed.
+    if store.count_missing_hq("CN") > 300:
+        try:
+            enriched = enrich_cn_hq_and_mktcap()
+            if enriched:
+                print(f"[quotes] CN HQ & market-cap enriched: {enriched} symbols", flush=True)
+        except Exception as err:  # noqa: BLE001
+            print(f"[quotes] CN HQ enrichment skipped: {err}", flush=True)
 
     snap = reload_snapshot()
     if snap is None:

@@ -103,6 +103,11 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
   }
 
   const unsubscribe = store.subscribe((state, prev) => {
+    if (state.geoLayout !== prev.geoLayout) {
+      lights.syncLayout(state.geoLayout)
+      candidates = sync(state)
+      return
+    }
     if (
       state.selected !== prev.selected ||
       state.cnColors !== prev.cnColors ||
@@ -124,7 +129,8 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     nav.updateCamera(t, dt)
     lights.animate(visualTime, nav.viewDepth, state.spotlight === 'all')
     const farView = earth.update(camera, nav.viewDepth, state.daylight, dt, state.cnColors, nav.cam.overhead)
-    lights.updateRoutes(visualTime, farView, state.rotation, state.cross, nav.viewDepth, !!state.selected, state.market)
+    const showSectorRoutes = state.rotation && !(state.geoLayout && (state.market?.geoHubs.length ?? 0) > 0)
+    lights.updateRoutes(visualTime, farView, showSectorRoutes, state.cross, nav.viewDepth, !!state.selected, state.market)
     overlay.labels(visualTime, dt, state, candidates)
     renderer.render(scene, camera)
     frame = requestAnimationFrame(animate)

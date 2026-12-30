@@ -3,6 +3,14 @@ import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { MarketOverview } from './MarketOverview'
 
+function formatCap(cap: number, currency: string) {
+  if (!cap || cap <= 0) return '--'
+  const unit = currency === 'CNY' ? '' : ` ${currency}`
+  if (cap >= 1e12) return `${(cap / 1e12).toFixed(2)} 万亿${unit}`
+  if (cap >= 1e8) return `${(cap / 1e8).toFixed(1)} 亿${unit}`
+  return `${(cap / 1e6).toFixed(1)} 百万${unit}`
+}
+
 export function Inspector({
   s,
   market,
@@ -53,6 +61,7 @@ export function Inspector({
           </div>
           <p className="inspector-meta">
             {s.code} · {s.m.name}
+            {s.hq ? ` · ${s.hq}` : ''}
             {s.sector ? ` · ${s.sector}` : ''}
           </p>
           <dl className="inspector-quote" aria-label="行情快照">
@@ -69,6 +78,10 @@ export function Inspector({
           </dl>
           <dl className="inspector-metrics">
             <div>
+              <dt>总市值</dt>
+              <dd>{s.missing ? '--' : formatCap(s.marketCap, s.currency || s.m.currency)}</dd>
+            </div>
+            <div>
               <dt>{s.m.id === 'CN' || s.m.id === 'HK' ? '成交额' : '成交额（估）'}</dt>
               <dd>
                 {s.missing
@@ -77,10 +90,6 @@ export function Inspector({
                     ? `${s.turnover} 亿`
                     : `${s.turnover} 亿 ${s.currency || s.m.currency}`}
               </dd>
-            </div>
-            <div>
-              <dt>数据</dt>
-              <dd>{s.missing ? '暂缺' : '本地库快照'}</dd>
             </div>
           </dl>
           <button

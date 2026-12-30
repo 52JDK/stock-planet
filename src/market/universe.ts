@@ -1,4 +1,4 @@
-import { R, basis, ground, hash } from '../engine/geo'
+import { R, basis, ground, hash, ll } from '../engine/geo'
 import type { City, Market, Stock, Universe } from './types'
 import type { LiveQuote, LiveSnapshot } from './live'
 
@@ -41,7 +41,72 @@ const US_NAMES = [
 
 const DEFAULT_NAMES = ['科技与医药', '金融与消费', '工业与能源'] as const
 
-// Known A-share focal codes mapped to their visual sector clusters when AKShare omits sector.
+const GEO_HUBS: Record<string, readonly (readonly [string, number, number])[]> = {
+  CN: [
+    ['北京', 116.41, 39.9],
+    ['上海', 121.47, 31.23],
+    ['深圳', 114.06, 22.54],
+    ['杭州', 120.15, 30.27],
+    ['广州', 113.26, 23.13],
+    ['苏州', 120.58, 31.3],
+    ['成都', 104.07, 30.67],
+    ['武汉', 114.3, 30.59],
+    ['西安', 108.94, 34.34],
+    ['南京', 118.8, 32.06],
+    ['贵州', 106.41, 27.81],
+    ['宁德', 119.55, 26.67],
+    ['长沙', 112.94, 28.23],
+    ['合肥', 117.23, 31.82],
+    ['青岛', 120.38, 36.07],
+    ['沈阳', 123.43, 41.8],
+    ['乌鲁木齐', 87.62, 43.82],
+  ],
+  US: [
+    ['硅谷', -122.05, 37.38],
+    ['纽约', -74.0, 40.72],
+    ['西雅图', -122.33, 47.61],
+    ['奥斯汀', -97.74, 30.27],
+    ['休斯顿', -95.37, 29.76],
+    ['芝加哥', -87.63, 41.88],
+    ['波士顿', -71.06, 42.36],
+    ['洛杉矶', -118.24, 34.05],
+    ['亚特兰大', -84.39, 33.75],
+    ['夏洛特', -80.84, 35.23],
+    ['丹佛', -104.99, 39.74],
+    ['奥马哈', -95.97, 41.26],
+  ],
+  JP: [
+    ['东京', 139.76, 35.68],
+    ['大阪', 135.5, 34.73],
+    ['名古屋', 137.16, 35.08],
+  ],
+  DE: [
+    ['慕尼黑', 11.58, 48.14],
+    ['法兰克福', 8.68, 50.11],
+    ['斯图加特', 9.24, 48.78],
+  ],
+  EU: [
+    ['巴黎', 2.31, 48.87],
+    ['阿姆斯特丹', 4.9, 52.37],
+    ['马德里', -3.7, 40.42],
+  ],
+  IN: [
+    ['孟买', 72.83, 18.96],
+    ['班加罗尔', 77.66, 12.91],
+    ['新德里', 77.21, 28.53],
+  ],
+  AU: [
+    ['悉尼', 151.21, -33.87],
+    ['墨尔本', 144.96, -37.82],
+    ['珀斯', 115.86, -31.95],
+  ],
+  CA: [
+    ['多伦多', -79.38, 43.65],
+    ['蒙特利尔', -73.57, 45.5],
+    ['卡尔加里', -114.07, 51.05],
+  ],
+}
+
 const CN_SECTOR_HINTS: Record<string, number> = {
   '300308': 0,
   '688256': 0,
@@ -182,6 +247,10 @@ export function createEmptyUniverse(): Universe {
   const cities: City[] = []
   for (const spec of MARKET_SPECS) {
     const f = basis(spec.x, spec.y)
+    const hubs = (GEO_HUBS[spec.id] ?? []).map(([name, lon, lat]) => ({
+      name,
+      pos: ll(lon, lat).multiplyScalar(R + 0.2),
+    }))
     const m: Market = {
       pct: 0,
       show: false,
@@ -197,6 +266,7 @@ export function createEmptyUniverse(): Universe {
       currency: spec.currency,
       tier: spec.tier,
       groups: [],
+      geoHubs: hubs,
       stocks: [],
       pos: f.n.clone().multiplyScalar(R),
     }
@@ -240,9 +310,12 @@ function sameRoster(data: Universe, snapshot: LiveSnapshot) {
   for (const market of data.markets) {
     const incoming = snapshot.markets[market.id] ?? []
     if (incoming.length !== market.stocks.length) return false
-    const existing = new Set(market.stocks.map((s) => s.code))
+    const byCode = new Map(market.stocks.map((s) => [s.code, s]))
     for (const quote of incoming) {
-      if (!existing.has(quote.code)) return false
+      const prev = byCode.get(quote.code)
+      if (!prev) return false
+      // Rebuild if newly enriched HQ coordinates appeared for previously unmapped stocks.
+      if ((quote.hqLon !== undefined) !== (prev.hqLon !== undefined)) return false
     }
   }
   return true
@@ -261,23 +334,34 @@ function applyQuoteFields(
   stock.pct = quote.pct
   stock.turnover = quote.turnover
   stock.marketCap = quote.marketCap ?? 0
+  stock.marketCapUsd = quote.marketCapUsd ?? quote.marketCap ?? 0
   stock.currency = quote.currency || market.currency
   stock.sector = formatSector(quote.sector || '')
+  stock.hq = quote.hq
+  stock.hqLon = quote.hqLon
+  stock.hqLat = quote.hqLat
   stock.live = true
   stock.missing = Boolean(quote.missing)
   stock.isWatch = watchSet.has(stock.key)
 }
 
+export function applyLayoutMode(data: Universe, geoLayout: boolean) {
+  for (const s of data.stocks) {
+    s.pos = geoLayout ? s.geoPos : s.sectorPos
+    s.normal = geoLayout ? s.geoNormal : s.sectorNormal
+  }
+}
+
 /**
  * Synchronizes the Universe with a real backend snapshot.
- * - Keeps the same 36 Market objects so navigation/camera state is preserved.
- * - Fast-paths in-place quote updates when the symbol roster has not changed.
- * - Rebuilds stock positions & landmark list cleanly when markets expand or populate.
+ * - Precomputes both Headquarters Geography (`geoPos`) and Industry Cluster (`sectorPos`) coordinates.
+ * - Within each headquarters city, companies spiral outward in golden-angle order sorted by market cap.
  */
 export function syncUniverseFromSnapshot(
   data: Universe,
   snapshot: LiveSnapshot,
   savedWatch: Set<string> | null,
+  geoLayout = true,
 ) {
   const openSet = new Set(snapshot.openMarkets ?? [])
   const activeWatch = savedWatch ?? DEFAULT_WATCH_KEYS
@@ -309,8 +393,6 @@ export function syncUniverseFromSnapshot(
     for (const city of market.groups) city.items = []
 
     const landmarkLimit = min(spec.landmarkLimit, incoming.length)
-    // Prefer curated focal codes for CN so major blue chips keep distinct sector beams;
-    // fill remaining landmark slots with top-ranked (highest market cap / turnover) quotes.
     const landmarkCodes = new Set<string>()
     if (market.id === 'CN') {
       for (const quote of incoming) {
@@ -319,12 +401,19 @@ export function syncUniverseFromSnapshot(
         }
       }
     }
-    for (const quote of incoming) {
+    // Sort by USD market cap (falling back to turnover) when picking top landmarks.
+    const capRanked = [...incoming].sort(
+      (a, b) =>
+        (b.marketCapUsd ?? b.marketCap ?? 0) - (a.marketCapUsd ?? a.marketCap ?? 0) ||
+        b.turnover - a.turnover,
+    )
+    for (const quote of capRanked) {
       if (landmarkCodes.size >= landmarkLimit) break
       landmarkCodes.add(quote.code)
     }
 
     const landmarkCountPerCity = new Array(market.groups.length).fill(0)
+    const marketStocks: Stock[] = []
 
     incoming.forEach((quote, rank) => {
       const idx = allStocks.length
@@ -352,7 +441,8 @@ export function syncUniverseFromSnapshot(
         angle = h(7) * 2 * PI
         radius = min(1.55, sqrt(-2 * Math.log(max(0.001, h(3)))) * 0.36) * city.spread
       }
-      const pos = ground(market, city.gx + cos(angle) * radius, city.gz + sin(angle) * radius, 0.055)
+      const sectorPos = ground(market, city.gx + cos(angle) * radius, city.gz + sin(angle) * radius, 0.055)
+      const sectorNormal = sectorPos.clone().normalize()
       const key = `${market.id}-${quote.code}`
       const stock: Stock = {
         active: false,
@@ -366,10 +456,18 @@ export function syncUniverseFromSnapshot(
         pct: quote.pct,
         turnover: quote.turnover,
         marketCap: quote.marketCap ?? 0,
+        marketCapUsd: quote.marketCapUsd ?? quote.marketCap ?? 0,
         currency: quote.currency || market.currency,
         sector: formatSector(quote.sector || ''),
-        pos,
-        normal: pos.clone().normalize(),
+        hq: quote.hq,
+        hqLon: quote.hqLon,
+        hqLat: quote.hqLat,
+        pos: sectorPos,
+        normal: sectorNormal,
+        geoPos: sectorPos,
+        geoNormal: sectorNormal,
+        sectorPos,
+        sectorNormal,
         tier: isLandmark ? 2 : rank < landmarkLimit + 48 ? 3 : 1,
         isLeader: isLandmark,
         isWatch: activeWatch.has(key),
@@ -379,8 +477,37 @@ export function syncUniverseFromSnapshot(
       if (isLandmark) landmarks.push(stock)
       city.items.push(stock)
       market.stocks.push(stock)
+      marketStocks.push(stock)
       allStocks.push(stock)
     })
+
+    // Compute real HQ coordinates with golden-angle spiral jitter per city,
+    // placing the largest-cap companies right at the city center.
+    const byCity = new Map<string, Stock[]>()
+    for (const stock of marketStocks) {
+      if (stock.hqLon === undefined || stock.hqLat === undefined) continue
+      const bucket = `${stock.hqLon.toFixed(2)},${stock.hqLat.toFixed(2)}`
+      const list = byCity.get(bucket)
+      if (list) list.push(stock)
+      else byCity.set(bucket, [stock])
+    }
+    const cityStep = max(0.11, min(0.28, 0.25 * market.scale))
+    for (const group of byCity.values()) {
+      group.sort((a, b) => b.marketCapUsd - a.marketCapUsd || b.turnover - a.turnover)
+      const frame = basis(group[0].hqLon!, group[0].hqLat!)
+      group.forEach((stock, rankInCity) => {
+        const spiralR = rankInCity === 0 ? 0 : sqrt(rankInCity) * cityStep
+        const spiralAngle = rankInCity * 2.399963229728653
+        const geoPos = ground(
+          frame,
+          cos(spiralAngle) * spiralR,
+          sin(spiralAngle) * spiralR,
+          0.055,
+        )
+        stock.geoPos = geoPos
+        stock.geoNormal = geoPos.clone().normalize()
+      })
+    }
 
     market.count = market.stocks.length
     market.open = openSet.has(market.id)
@@ -389,14 +516,16 @@ export function syncUniverseFromSnapshot(
 
   data.stocks = allStocks
   data.landmarks = landmarks
+  applyLayoutMode(data, geoLayout)
   return { applied: true as const, rebuilt: true as const, total: allStocks.length }
 }
 
 export function buildUniverseFromSnapshot(
   snapshot: LiveSnapshot,
   savedWatch: Set<string> | null = null,
+  geoLayout = true,
 ) {
   const data = createEmptyUniverse()
-  syncUniverseFromSnapshot(data, snapshot, savedWatch)
+  syncUniverseFromSnapshot(data, snapshot, savedWatch, geoLayout)
   return data
 }

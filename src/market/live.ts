@@ -7,8 +7,12 @@ export interface LiveQuote {
   pct: number
   turnover: number
   marketCap?: number
+  marketCapUsd?: number
   currency: string
   sector: string
+  hq?: string
+  hqLon?: number
+  hqLat?: number
   missing?: boolean
 }
 

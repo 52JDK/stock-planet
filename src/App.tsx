@@ -124,7 +124,7 @@ export default function App() {
         }
         const snapshot = (await response.json()) as LiveSnapshot
         if (stopped) return
-        const result = applyLiveSnapshot(data, snapshot, watchKeys.current)
+        const result = applyLiveSnapshot(data, snapshot, watchKeys.current, store.getState().geoLayout)
         if (result.rebuilt) engine.current?.rebuild()
         store.setState((s) => ({ revision: s.revision + 1 }))
         const populated = snapshot.populatedMarkets ?? Object.keys(snapshot.markets).length
@@ -211,6 +211,7 @@ export default function App() {
       return
     }
     store.setState({ [key]: next })
+    if (key === 'geoLayout') notify(next ? '总部地理 · 按公司总部城市定位' : '行业聚落 · 按板块分组展示')
     if (key === 'rotation' && next) notify('蓝色低空航线 · 板块轮动示意')
     if (key === 'cross' && next) notify('紫色航线 · 产业链 / 跨市场联动，非资金转移')
   }

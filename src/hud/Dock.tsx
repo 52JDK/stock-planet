@@ -7,6 +7,7 @@ import type { marketBreadth } from '../market/summary'
 import { Flyout } from './Flyout'
 
 const layers = [
+  ['geoLayout', 'layout-btn', '总部地理'],
   ['beams', 'beams-btn', '光束标牌'],
   ['rotation', 'routes-btn', '板块轮动'],
   ['cross', 'cross', '跨市场联动'],
@@ -243,6 +244,7 @@ export function Dock({
                       onClick={() => onAction(key)}
                     >
                       {name}
+                      {key === 'geoLayout' && !state.geoLayout && <small>当前行业聚落</small>}
                       {key === 'cross' && <small>产业链联动</small>}
                       {key === 'cnColors' && !state.cnColors && <small>当前绿涨红跌</small>}
                       <i aria-hidden="true" />
@@ -279,7 +281,7 @@ export function Dock({
         </p>
         <p>
           {markets.length} 个市场 · {total.toLocaleString()}{' '}
-          只真实股票（全部持久化在本地 SQLite 行情库，不含模拟行情）。A 股、美股、港股拉满全市场，其余市场按开闭市与闲时策略自动入库刷新。点位仅用于可视化展示，不代表企业地址；底图仅示意海陆，未绘制国界或行政区划。
+          只真实股票（全部持久化在本地 SQLite 行情库，不含模拟行情）。红绿颜色代表涨跌方向，光点大小按美元折算市值对数映射，亮度按涨跌幅度映射；默认按公司总部城市地理分布，可在「图层」中切换回行业聚落。
         </p>
         <p>
           虚线标注行业聚落中心，蓝线为本市场行业轮动示意，紫线为跨市场产业联动。晨昏线按设备时间近似计算；各市场开闭市状态按交易所日历计算。

@@ -13,18 +13,25 @@ export function matchesSpotlight(stk: Stock, state: Highlight) {
   return false
 }
 
-// Photorealistic Night-Flight Luminance Curve (dramatic dark-vs-bright contrast!)
+// Decoupled visual encoding:
+// - Brightness (luminance) encodes magnitude of price change |pct|
+// - Point size encodes USD-normalized market cap on a logarithmic curve
 export function getNightLuminance(stk: Stock, state: Highlight) {
   if (stk.idx === state.selectedIdx) return 1.0
   if (state.spotlight !== 'all') {
-    return matchesSpotlight(stk, state) ? 1.0 : 0.06 // Deep blackout for non-spotlight
+    return matchesSpotlight(stk, state) ? 1.0 : 0.06
   }
-  // Exponential curve: 75% of quiet stocks stay dim subtle embers, top movers blaze!
   const pctNorm = Math.min(1, Math.abs(stk.pct) / 8.5)
-  const volNorm = Math.min(1, Math.log1p(stk.turnover) / 4.8)
-  const energy = pctNorm * 0.58 + volNorm * 0.42
-  const curved = 0.12 + Math.pow(energy, 1.95) * 0.88
-  return stk.tier === 2 ? Math.max(0.92, curved) : curved
+  const curved = 0.18 + Math.pow(pctNorm, 1.4) * 0.82
+  return stk.isWatch ? Math.max(0.85, curved) : curved
+}
+
+export function getCapSize(stk: Stock, selected = false) {
+  // Fallback estimate only when upstream market cap is temporarily unavailable.
+  const capUsd =
+    stk.marketCapUsd > 0 ? stk.marketCapUsd : Math.max(1e8, stk.turnover * 1e8 * 4)
+  const norm = Math.max(0, Math.min(1, (Math.log10(capUsd) - 8) / 4.6))
+  return 1.9 + Math.pow(norm, 1.15) * 7.8 + (selected ? 1.0 : 0)
 }
 const aliases: Record<string, string> = {
   CN: 'A股',
@@ -64,7 +71,9 @@ export function searchTargets({ stocks, markets }: Universe, query: string): Tar
   const fits = (s: string) => s.toLowerCase().includes(q)
   const regions = markets.filter((m) => fits(m.name) || fits(m.id) || fits(marketAlias(m.id)))
   if (!q) return regions
-  let hits = stocks.filter((s) => fits(s.name) || fits(s.code) || fits(s.sector))
+  let hits = stocks.filter(
+    (s) => fits(s.name) || fits(s.code) || fits(s.sector) || fits(s.hq || ''),
+  )
   hits.sort(
     (a, b) =>
       Number(b.code.toLowerCase() === q) - Number(a.code.toLowerCase() === q) ||

@@ -315,8 +315,15 @@ export function createLabels(
     } else navigation.hoverMarket(null, dt)
     pointer.moved = false
     if (!observed && beams && wide < 1) {
-      const districts = overhead && market && state.spotlight === 'all'
-      if (districts) {
+      const geoMode = Boolean(state.geoLayout && market && market.geoHubs.length > 0)
+      const districts = overhead && market && state.spotlight === 'all' && !geoMode
+      if (geoMode && market) {
+        for (const hub of market.geoHubs) {
+          const xy = project(hub.pos)
+          if (!xy) continue
+          label(null, xy, hub.name, 'metro-label market-sector-label', 1 - wide)
+        }
+      } else if (districts) {
         for (const city of market.groups) {
           const center = project(city.pos)
           if (!center) continue
@@ -362,7 +369,7 @@ export function createLabels(
           if (used >= cap) break
         }
       }
-      if (!districts)
+      if (!districts && !geoMode)
         for (let c of cities) {
           if (market && c.m !== market) continue
           if (
