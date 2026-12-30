@@ -132,7 +132,7 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 | Backend & storage | Python 3.11+, SQLite (WAL mode) |
 | Quote & calendar libraries | [AKShare](https://github.com/akfamily/akshare) (MIT), [yfinance](https://github.com/ranaroussi/yfinance) (Apache-2.0), [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) (Apache-2.0) |
 | Build & hosting | Vite, Vitest, pnpm, GitHub Pages + GitHub Actions |
-| Map data | Natural Earth / world-atlas 110m coastlines and Natural Earth 50m shaded relief |
+| Map data | Natural Earth / world-atlas 110m coastlines |
 
 ## Acknowledgements and data sources
 
@@ -144,7 +144,6 @@ Thanks to the maintainers and contributors of the following projects. See [serve
 | International and fallback quotes | [yfinance](https://github.com/ranaroussi/yfinance) retrieves prices, sectors, market caps and volumes from [Yahoo Finance](https://finance.yahoo.com/). It also backs up the A-share and Hong Kong feeds |
 | Trading sessions | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) supplies session times for market status and post-close refreshes |
 | Globe and coastlines | [Three.js](https://github.com/mrdoob/three.js) renders the WebGL globe. [Natural Earth](https://www.naturalearthdata.com/) and [world-atlas](https://github.com/topojson/world-atlas) provide the [110m land outlines](./src/engine/land-110m.json) |
-| Terrain | [Natural Earth 1:50m shaded relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) shows mountains and plateaus. Shading fades as you zoom in to keep individual stocks readable. |
 | Interface and tools | [React](https://github.com/facebook/react), [Zustand](https://github.com/pmndrs/zustand), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [TypeScript](https://github.com/microsoft/TypeScript), [Vite](https://github.com/vitejs/vite) and [Vitest](https://github.com/vitest-dev/vitest) |
 
 [TradingView's data coverage page](https://www.tradingview.com/data-coverage/) inspired the rotation and drag interactions described in the [design notes](./docs/globe-interaction.md). TradingView supplies no quotes to this project.

@@ -16,29 +16,25 @@ float screenDither(vec2 coord) {
 // View-relative light, independent of the optional time-based day/night line.
 // h is radial distance to the tangent ray, in world units, on either side.
 vec3 orbitalLight(vec2 direction, float h, bool outside) {
-  vec2 source = vec2(.61566, .78801);
-  float facingSun = dot(direction, source);
-  float dawn = smoothstep(.88, .997, facingSun);
-  float exposure = smoothstep(-.46, .92, facingSun);
-  float core = exp(-h / (.24 + .27 * exposure + .42 * dawn));
-  float scatter = exp(-h / (1.35 + 1.2 * exposure + .5 * dawn));
-  float haze = exp(-h / (6.5 + 4. * dawn));
-  vec3 ice = vec3(.35, .66, .92);
-  vec3 deepBlue = vec3(.12, .30, .54);
-  vec3 amber = vec3(1.0, .78, .53);
-  vec3 tint = mix(ice, amber, dawn);
-  vec3 white = mix(vec3(.74, .89, 1.0), vec3(1.0, .95, .86), dawn);
-  vec3 light = white * core * (.065 + .51 * exposure + .65 * dawn);
-  light += tint * scatter * (.07 + .32 * exposure + .16 * dawn);
-  light += mix(deepBlue, tint, .45 + .38 * dawn) * haze * (.025 + .10 * exposure + .06 * dawn);
+  // Keep the brightest arc above the upper right horizon as the globe turns.
+  const vec2 source = vec2(.64279, .76604);
+  float alignment = dot(direction, source);
+  float exposure = smoothstep(-.90, 1., alignment);
+  float dawn = pow(max(0., alignment), 4.);
+  vec3 ice = mix(vec3(.40, .66, 1.), vec3(.74, .88, 1.), dawn);
   if (outside) {
-    // Diffuse diamond-ring crown with two soft anamorphic shafts from the 1-o'clock sunrise.
+    vec3 halo = ice * ((.17 + .60 * exposure + .54 * dawn) * exp(-h / (.65 + .20 * exposure))
+                    + (.045 + .14 * exposure + .11 * dawn) * exp(-h / (3.8 + 2.4 * dawn)));
     vec2 offset = direction * (135. + h) - source * 135.;
-    float glare = exp(-length(offset) * .068);
-    float rays = exp(-abs(dot(offset, vec2(.44, -.898))) * .40)
-               + .56 * exp(-abs(dot(offset, vec2(.977, -.213))) * .54);
-    light += vec3(1.0, .85, .66) * glare * (.29 + .32 * rays);
-    light *= 1. - smoothstep(30., 51., h);
+    float shaft = exp(-abs(dot(offset, vec2(source.y, -source.x))) * .40);
+    halo += vec3(.75, .86, 1.) * (.31 + .26 * shaft) * exp(-length(offset) * .070);
+    return halo * (1. - smoothstep(32., 51., h));
   }
-  return light;
+  // A fine silver rim, with blue light falling off into the night side.
+  float depth = sqrt(h);
+  vec3 blue = vec3(.24, .47, .74) * exp(-1.06 * depth);
+  blue += vec3(.023, .038, .056) * exp(-h * .09);
+  vec3 arc = ice * (.50 * exp(-h * .22) + .34 * exp(-h * .063)) * dawn;
+  vec3 rim = vec3(.86, .95, 1.) * (.69 * exposure + 1.05 * dawn) * exp(-h / (.22 + .2 * dawn));
+  return blue + arc + rim;
 }

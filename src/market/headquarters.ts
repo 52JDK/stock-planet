@@ -83,7 +83,12 @@ export function placeHeadquarters(market: Market) {
       const phase = group.phase + rank * 2.39996323
       for (let attempt = 0; attempt < 32; attempt++) {
         const angle = phase + attempt * 2.39996323
-        const radius = Math.sqrt(rank) * gap * (0.8 + 0.38 * hash(rank * 37 + attempt + group.phase))
+        // Give colocated points a tapered, irregular edge. Use the same
+        // city-specific directions at every zoom and on every refresh.
+        const axis = angle - group.phase * 2
+        const shape = 1 + 0.19 * Math.cos(2 * axis) + 0.12 * Math.sin(5 * axis + group.phase)
+        const spread = 0.77 + 0.52 * hash(rank * 37 + attempt + group.phase)
+        const radius = Math.sqrt(rank) * gap * Math.min(1.46, shape * spread)
         const p = ground(group.frame, Math.cos(angle) * radius, Math.sin(angle) * radius, 0.055)
         // Small islands may be absent in the 110m atlas. Keep a distinct
         // fallback position instead of stacking the entire city at its centre.

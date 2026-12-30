@@ -26,14 +26,17 @@ void main() {
   // Keep small caps legible at market scale, then shrink to pinpoints in orbit.
   float pxPerUnit = .5 * uViewHeight * projectionMatrix[1][1] / max(1., -mv.z);
   vDistant = 1. - smoothstep(3., 11., pxPerUnit);
-  float farSize = (1.55 + .25 * aSize) * clamp(sqrt(pxPerUnit * .40), .55, 1.15);
+  float prominence = smoothstep(2., 8., aSize);
+  float farSize = (1.85 + 2.45 * prominence + .55 * aAlpha) * clamp(sqrt(pxPerUnit * .40), .55, 1.15);
   float nearSize = (2.9 + .53 * aSize) * clamp(sqrt(pxPerUnit / 19.), .85, 2.);
   float width = mix(nearSize, farSize, vDistant);
   gl_PointSize = max(2., uPixelRatio * width);
 
   vColor = aColor;
   float dim = uFocus * step(.001, distance(position, uFocusPosition));
-  float orbitAlpha = (.085 + .72 * aAlpha) * mix(1., aSpacing, uOverview);
+  // Let the strongest lights stand out over a faint field of small caps.
+  float energy = .045 + .55 * aAlpha + .65 * prominence;
+  float orbitAlpha = min(.98, energy) * mix(1., aSpacing, uOverview);
   float alpha = mix(.55 + .45 * aAlpha, orbitAlpha, vDistant);
   alpha = mix(alpha, aAlpha, uFiltered);
   float limbFade = mix(1., smoothstep(.015, .42, viewCos), vDistant);
