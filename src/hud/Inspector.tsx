@@ -105,9 +105,11 @@ export function Inspector({
               <dd>
                 {s.missing
                   ? '--'
-                  : s.m.id === 'CN'
-                    ? `${s.turnover} ${t.turnoverUnit}`
-                    : `${s.turnover} ${t.turnoverUnit} ${s.currency || s.m.currency}`}
+                  : locale === 'en'
+                    ? `${(s.turnover * 1e8).toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 })} ${s.currency || s.m.currency}`
+                    : s.m.id === 'CN'
+                      ? `${s.turnover} 亿`
+                      : `${s.turnover} 亿 ${s.currency || s.m.currency}`}
               </dd>
             </div>
             <div>

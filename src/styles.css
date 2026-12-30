@@ -998,16 +998,16 @@ nav,
   #locale-btn {
     padding-inline: 6px;
   }
-  .header-tools:has(#stock-search:focus) .project-links,
-  .header-tools:has(#stock-search:focus) #locale-btn,
-  header:has(#stock-search:focus) > div:first-child {
+  .header-tools:has(.stock-search-box:focus-within) .project-links,
+  .header-tools:has(.stock-search-box:focus-within) #locale-btn,
+  header:has(.stock-search-box:focus-within) > div:first-child {
     display: none;
   }
-  #stock-search:focus {
+  .stock-search-box:focus-within #stock-search {
     width: calc(100vw - 24px);
     background-color: #050c1b;
   }
-  #stock-search:not(:focus) {
+  .stock-search-box:not(:focus-within) #stock-search {
     width: 32px;
     padding: 0;
     height: 32px;
@@ -1017,14 +1017,18 @@ nav,
     background-position: center;
     background-repeat: no-repeat;
   }
-  #stock-search:not(:focus)::placeholder {
+  .stock-search-box:not(:focus-within) #stock-search::placeholder {
     color: transparent;
   }
-  #stock-search:not(:focus) + #clear-search-btn {
+  .stock-search-box:not(:focus-within) #stock-search + #clear-search-btn {
     display: none;
   }
 }
 @media (max-width: 375px) {
+  header.hud-chrome {
+    left: 5px;
+    right: 5px;
+  }
   header > div:first-child .text-xs {
     font-size: 10px;
     letter-spacing: normal;

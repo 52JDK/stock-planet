@@ -62,7 +62,7 @@ export function Search({
   }, [open, active, value])
   return (
     <div
-      className="relative pointer-events-auto"
+      className="stock-search-box relative pointer-events-auto"
       ref={box}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
