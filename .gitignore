@@ -10,3 +10,6 @@ coverage/
 __pycache__/
 *.pyc
 .venv/
+server/market.db
+server/market.db-wal
+server/market.db-shm

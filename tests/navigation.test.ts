@@ -3,8 +3,8 @@ import { PerspectiveCamera } from 'three'
 import { createNavigation } from '../src/engine/camera'
 import { angular, ll, coords } from '../src/engine/geo'
 import { createHUDStore } from '../src/store'
-import { createMockUniverse } from '../src/market/mock'
-const data = createMockUniverse()
+import { createTestUniverse } from './fixtures'
+const data = createTestUniverse()
 function scene(calm = false) {
   const camera = new PerspectiveCamera(42, 1440 / 870, 0.02, 4800)
   const store = createHUDStore(calm)
@@ -79,9 +79,13 @@ it('减弱动效模式直接切换全景、个股和所属市场', () => {
 
 it('个股视角显示股票所属市场，即使地理位置更靠近另一个市场', () => {
   const { nav, tick, altitude } = scene(true)
-  const stock = data.stocks.find((s) => s.key === 'CN-601495')!
-  const [lon, lat] = coords(stock.pos)
-  expect(nav.nearby(lon, lat).id).not.toBe('CN')
+  const stock = data.markets
+    .find((m) => m.id === 'CN')!
+    .stocks.find((s) => {
+      const [lon, lat] = coords(s.pos)
+      return nav.nearby(lon, lat).id !== 'CN'
+    })!
+  expect(stock).toBeDefined()
   nav.go(stock)
   tick()
   expect(altitude.textContent).toContain('中国 A 股 · 个股视角')
@@ -89,7 +93,7 @@ it('个股视角显示股票所属市场，即使地理位置更靠近另一个�
 
 it('选中个股后从正上方看地表，并对准这只股票', () => {
   const { nav, tick, camera } = scene(true)
-  const stock = data.stocks.find((s) => s.key === 'CN-601495')!
+  const stock = data.stocks.find((s) => s.key === 'CN-600519')!
   nav.go(stock)
   tick()
   expect(camera.getWorldDirection(ll(0, 0)).dot(stock.normal)).toBeCloseTo(-1, 6)

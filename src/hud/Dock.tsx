@@ -1,6 +1,7 @@
 import { type HUDState, type Preset } from '../store'
 import { useRef, type ReactNode } from 'react'
 import type { Market } from '../market/types'
+import type { FeedState } from '../market/live'
 import { change, tint, marketAlias } from '../market/filters'
 import type { marketBreadth } from '../market/summary'
 import { Flyout } from './Flyout'
@@ -25,11 +26,11 @@ const regions = [
   ['欧洲与中东', ['GB', 'EU', 'DE', 'CH', 'IT', 'SE', 'NO', 'DK', 'FI', 'PL', 'AT', 'GR', 'TR', 'ME', 'IL', 'EG']],
 ] as const
 
-export type Action = (typeof layers)[number][0] | 'overhead' | 'pulse' | 'cruising'
+export type Action = (typeof layers)[number][0] | 'overhead' | 'cruising'
 interface Props {
   state: HUDState
   total: number
-  live: boolean
+  feed: FeedState
   inspector: ReactNode
   markets: Market[]
   breadth: ReturnType<typeof marketBreadth>
@@ -43,7 +44,7 @@ interface Props {
 export function Dock({
   state,
   total,
-  live,
+  feed,
   inspector,
   markets,
   breadth,
@@ -54,6 +55,7 @@ export function Dock({
   onAction,
 }: Props) {
   const help = useRef<HTMLDialogElement>(null)
+  const live = feed.status === 'live'
   const { rising, falling, flat } = breadth
   const { market, selected, calm, cruising } = state
   const marketOverhead = !!market && state.overhead && !selected
@@ -121,7 +123,9 @@ export function Dock({
                 <>
                   <div className="menu-title">
                     <strong>市场定位</strong>
-                    <small>{markets.length} 个市场 · {live ? '平均涨跌' : '模拟平均涨跌'}</small>
+                    <small>
+                      {markets.length} 个市场 · {live ? `${total.toLocaleString()} 只真实标的` : '等待行情库连接'}
+                    </small>
                   </div>
                   {regions.map(([region, ids]) => (
                     <div key={region} className="market-group">
@@ -143,7 +147,11 @@ export function Dock({
                               }}
                             >
                               <span>{m.name}</span>
-                              <b style={{ color: tint(m.pct) }}>{change(m.pct)}</b>
+                              {m.count > 0 ? (
+                                <b style={{ color: tint(m.pct) }}>{change(m.pct)}</b>
+                              ) : (
+                                <small>待同步</small>
+                              )}
                             </button>
                           )
                         })}
@@ -219,11 +227,11 @@ export function Dock({
                 </>
               }
             >
-              {(close) => (
+              {() => (
                 <>
                   <div className="menu-title">
                     <strong>图层与设置</strong>
-                    <small>{live ? '全球公开行情快照' : '模拟行情'}</small>
+                    <small>{live ? '本地 SQLite 真实行情库' : '行情服务离线'}</small>
                   </div>
                   {layers.map(([key, id, name]) => (
                     <button
@@ -240,19 +248,6 @@ export function Dock({
                       <i aria-hidden="true" />
                     </button>
                   ))}
-                  {!live && (
-                    <button
-                      type="button"
-                      id="pulse-btn"
-                      className="wide-action"
-                      onClick={() => {
-                        onAction('pulse')
-                        close()
-                      }}
-                    >
-                      模拟盘中异动 <span>↗</span>
-                    </button>
-                  )}
                 </>
               )}
             </Flyout>
@@ -272,7 +267,7 @@ export function Dock({
         <button style={{ float: 'right' }} aria-label="关闭说明" onClick={() => help.current?.close()}>
           ✕
         </button>
-        <b>股票星球 · {live ? '全球行情快照' : '模拟行情'}</b>
+        <b>股票星球 · 全球真实行情库</b>
         <p>
           滚轮或双指缩放。指向一个市场滚动放大，或点击市场名飞入。按 1–4
           切换机位，点「市场定位」可直达各股市。方向键移动，＋ / − 缩放，Esc 暂停飞行或返回。按 / 搜索。
@@ -284,11 +279,10 @@ export function Dock({
         </p>
         <p>
           {markets.length} 个市场 · {total.toLocaleString()}{' '}
-          只股票。{live ? '行情来自免费公开市场快照，可能延迟，成交额按成交量乘最新价估算。' : '当前为模拟占位行情。'}
-          点位仅用于展示，不代表企业地址或精确行业分布。底图仅示意海陆，未绘制国界或行政区划。远近视角的每盏股票灯均按个股涨跌着色，市场徽章取已接入股票的平均涨跌幅。
+          只真实股票（全部持久化在本地 SQLite 行情库，不含模拟行情）。A 股、美股、港股拉满全市场，其余市场按开闭市与闲时策略自动入库刷新。点位仅用于可视化展示，不代表企业地址；底图仅示意海陆，未绘制国界或行政区划。
         </p>
         <p>
-          虚线标注行业聚落中心，蓝线为本市场行业轮动示意，紫线为跨市场产业联动。晨昏线按设备时间近似计算，非开市状态。{live ? '免费快照不含主力资金流。' : '行情及资金均为演示数据。'}
+          虚线标注行业聚落中心，蓝线为本市场行业轮动示意，紫线为跨市场产业联动。晨昏线按设备时间近似计算；各市场开闭市状态按交易所日历计算。
         </p>
         <p style={{ color: '#8195ab' }}>Three.js · Natural Earth / world-atlas 110m</p>
       </dialog>

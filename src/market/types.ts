@@ -8,6 +8,7 @@ export interface Market {
   scale: number
   count: number
   currency: string
+  tier: 'major' | 'developed' | 'regional'
   n: Vector3
   east: Vector3
   south: Vector3
@@ -17,6 +18,7 @@ export interface Market {
   pct: number
   show: boolean
   open?: boolean
+  lastUpdated?: string | null
 }
 export interface City {
   name: string
@@ -24,7 +26,6 @@ export interface City {
   gx: number
   gz: number
   spread: number
-  bias: number
   m: Market
   j: number
   items: Stock[]
@@ -35,7 +36,7 @@ export interface Quote {
   price: number
   pct: number
   turnover: number
-  netFlow: number
+  marketCap: number
 }
 export interface Stock extends Quote {
   key: string
@@ -50,10 +51,10 @@ export interface Stock extends Quote {
   isLeader: boolean
   isWatch: boolean
   active: boolean
-  live?: boolean
+  live: boolean
   missing?: boolean
-  currency?: string
-  sector?: string
+  currency: string
+  sector: string
 }
 export interface Universe {
   markets: Market[]

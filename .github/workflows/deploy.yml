@@ -1,0 +1,95 @@
+name: Deploy Stock Planet to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_all:
+        description: 'Force refresh all 36 markets'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, test, and build frontend
+        env:
+          VITE_SNAPSHOT_URL: ./snapshot.json
+        run: |
+          pnpm typecheck
+          pnpm test
+          pnpm build
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Install Python quote dependencies
+        run: python -m pip install -r server/requirements.txt
+
+      - name: Restore SQLite market database cache
+        uses: actions/cache@v4
+        with:
+          path: server/market.db
+          key: market-db-${{ github.run_id }}
+          restore-keys: |
+            market-db-
+
+      - name: Sync real market quotes into SQLite and export static snapshot
+        run: |
+          if [ "${{ inputs.force_all }}" = "true" ]; then
+            python server/quotes.py --export dist/snapshot.json --force-all
+          else
+            python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build-and-sync
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -8,7 +8,7 @@ export function matchesSpotlight(stk: Stock, state: Highlight) {
   if (state.spotlight === 'all') return stk.tier === 2 || stk.isWatch
   if (state.spotlight === 'leader') return stk.isLeader
   if (state.spotlight === 'surge') return stk.pct >= 7.0
-  if (state.spotlight === 'inflow') return stk.live ? stk.turnover >= 1 : stk.netFlow >= 8.5
+  if (state.spotlight === 'inflow') return stk.turnover >= 1
   if (state.spotlight === 'watchlist') return stk.isWatch
   return false
 }
@@ -64,9 +64,7 @@ export function searchTargets({ stocks, markets }: Universe, query: string): Tar
   const fits = (s: string) => s.toLowerCase().includes(q)
   const regions = markets.filter((m) => fits(m.name) || fits(m.id) || fits(marketAlias(m.id)))
   if (!q) return regions
-  let hits = stocks.filter(
-    (s) => fits(s.name) || fits(s.code) || fits(s.sector || (s.live ? '' : s.c.name)),
-  )
+  let hits = stocks.filter((s) => fits(s.name) || fits(s.code) || fits(s.sector))
   hits.sort(
     (a, b) =>
       Number(b.code.toLowerCase() === q) - Number(a.code.toLowerCase() === q) ||

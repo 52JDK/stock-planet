@@ -26,6 +26,9 @@ export function MarketOverview({
     { label: '领涨', stock: leader },
     { label: '领跌', stock: laggard },
   ]
+  const updatedLabel = market.lastUpdated
+    ? new Date(market.lastUpdated).toLocaleTimeString('zh-CN', { hour12: false })
+    : null
 
   return (
     <>
@@ -57,50 +60,59 @@ export function MarketOverview({
           </button>
         </div>
       </div>
-      <div className="market-overview-summary">
+      {market.count === 0 ? (
         <p className="inspector-meta">
-          {market.count.toLocaleString()} 只 · {feed?.status === 'live' ? '真实快照' : '模拟占位'}
+          {feed?.status === 'offline' ? '行情服务离线，请启动 pnpm api' : '正在后台入库同步，请稍候…'}
         </p>
-        <dl>
-          <dt>平均涨跌</dt>
-          <dd style={{ color: market.pct === 0 ? undefined : tint(market.pct) }}>
-            {market.pct === 0 ? '0.00%' : change(market.pct)}
-          </dd>
-        </dl>
-      </div>
-      <div className="market-breadth-bar" aria-hidden="true">
-        {breadth.map(({ label, value, color }) => (
-          <span key={label} style={{ flexGrow: value, backgroundColor: color }} />
-        ))}
-      </div>
-      <dl className="market-breadth">
-        {breadth.map(({ label, value, color }) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd style={{ color }}>{value.toLocaleString()}</dd>
+      ) : (
+        <>
+          <div className="market-overview-summary">
+            <p className="inspector-meta">
+              {market.count.toLocaleString()} 只 · {market.open ? '开市中' : '已闭市'}
+            </p>
+            <dl>
+              <dt>平均涨跌</dt>
+              <dd style={{ color: market.pct === 0 ? undefined : tint(market.pct) }}>
+                {market.pct === 0 ? '0.00%' : change(market.pct)}
+              </dd>
+            </dl>
           </div>
-        ))}
-      </dl>
-      <ul className="market-movers">
-        {movers.map(({ label, stock }) => (
-          <li key={label}>
-            <span>{label}</span>
-            {stock ? (
-              <button type="button" onClick={() => onSelect(stock)}>
-                <span>{stock.name}</span>
-                <strong style={{ color: tint(stock.pct) }}>{change(stock.pct)}</strong>
-              </button>
-            ) : (
-              <span>暂无</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {feed?.status === 'live' && (
-        <p className="market-source">
-          {feed.source}
-          {feed.stale?.includes(market.id) ? ' · 沿用上一轮快照' : ' · 可能延迟'}
-        </p>
+          <div className="market-breadth-bar" aria-hidden="true">
+            {breadth.map(({ label, value, color }) => (
+              <span key={label} style={{ flexGrow: value, backgroundColor: color }} />
+            ))}
+          </div>
+          <dl className="market-breadth">
+            {breadth.map(({ label, value, color }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd style={{ color }}>{value.toLocaleString()}</dd>
+              </div>
+            ))}
+          </dl>
+          <ul className="market-movers">
+            {movers.map(({ label, stock }) => (
+              <li key={label}>
+                <span>{label}</span>
+                {stock ? (
+                  <button type="button" onClick={() => onSelect(stock)}>
+                    <span>{stock.name}</span>
+                    <strong style={{ color: tint(stock.pct) }}>{change(stock.pct)}</strong>
+                  </button>
+                ) : (
+                  <span>暂无</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {feed?.status === 'live' && (
+            <p className="market-source">
+              {feed.source}
+              {updatedLabel ? ` · 更新于 ${updatedLabel}` : ''}
+              {feed.stale?.includes(market.id) ? ' · 沿用库中上一轮快照' : ''}
+            </p>
+          )}
+        </>
       )}
     </>
   )

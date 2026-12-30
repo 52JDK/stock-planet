@@ -2,6 +2,7 @@ import type { Market, Stock } from '../market/types'
 import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { MarketOverview } from './MarketOverview'
+
 export function Inspector({
   s,
   market,
@@ -52,13 +53,11 @@ export function Inspector({
           </div>
           <p className="inspector-meta">
             {s.code} · {s.m.name}
-            {s.live ? (s.sector ? ` · ${s.sector}` : '') : ` · ${s.c.name}`}
+            {s.sector ? ` · ${s.sector}` : ''}
           </p>
-          <dl className="inspector-quote" aria-label={s.live ? '行情快照' : '模拟行情'}>
+          <dl className="inspector-quote" aria-label="行情快照">
             <div>
-              <dt>
-                {s.live ? '最新价' : '模拟价格'} · {s.currency || s.m.currency}
-              </dt>
+              <dt>最新价 · {s.currency || s.m.currency}</dt>
               <dd>{s.missing ? '--' : s.price.toFixed(2)}</dd>
             </div>
             <div>
@@ -70,26 +69,19 @@ export function Inspector({
           </dl>
           <dl className="inspector-metrics">
             <div>
-              <dt>{s.live && s.m.id !== 'CN' ? '成交额（估）' : '成交额'}</dt>
+              <dt>{s.m.id === 'CN' || s.m.id === 'HK' ? '成交额' : '成交额（估）'}</dt>
               <dd>
                 {s.missing
                   ? '--'
-                  : s.live && s.m.id !== 'CN'
-                    ? `${s.turnover} 亿 ${s.currency || s.m.currency}`
-                    : `${s.turnover} 亿`}
+                  : s.m.id === 'CN'
+                    ? `${s.turnover} 亿`
+                    : `${s.turnover} 亿 ${s.currency || s.m.currency}`}
               </dd>
             </div>
-            {s.live ? (
-              <div>
-                <dt>数据</dt>
-                <dd>{s.missing ? '暂缺' : '公开快照'}</dd>
-              </div>
-            ) : (
-              <div>
-                <dt>主力净流</dt>
-                <dd style={{ color: tint(s.netFlow) }}>{s.netFlow} 亿</dd>
-              </div>
-            )}
+            <div>
+              <dt>数据</dt>
+              <dd>{s.missing ? '暂缺' : '本地库快照'}</dd>
+            </div>
           </dl>
           <button
             id="watch"

@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { createPlanet, type Planet } from './engine/planet'
-import { createMockUniverse, simulatePulse } from './market/mock'
-import { applyLiveSnapshot, quoteApiBase, type FeedState, type LiveSnapshot } from './market/live'
+import { createEmptyUniverse } from './market/universe'
+import {
+  applyLiveSnapshot,
+  quoteApiBase,
+  snapshotUrl,
+  useStaticSnapshot,
+  type FeedState,
+  type LiveSnapshot,
+} from './market/live'
 import { createHUDStore, loadWatch, motionKey, savedMotion, watchKey } from './store'
 import { Watchlist, type WatchMode } from './hud/Watchlist'
 import { marketBreadth } from './market/summary'
@@ -10,11 +17,13 @@ import { Search } from './hud/Search'
 import { Inspector } from './hud/Inspector'
 import { Dock, type Action } from './hud/Dock'
 
-const designSpots = [
+const spots = [
   ['all', '全景夜灯'],
   ['leader', '核心龙头'],
   ['surge', '大涨异动'],
+  ['inflow', '成交活跃'],
 ] as const
+
 function setup() {
   const preference = matchMedia('(prefers-reduced-motion: reduce)')
   const saved = savedMotion()
@@ -24,7 +33,7 @@ function setup() {
     store: createHUDStore(saved === null ? preference.matches : saved === '1'),
     initialMode: savedWatch ? ('local' as const) : ('sample' as const),
     savedWatch,
-    data: createMockUniverse(savedWatch),
+    data: createEmptyUniverse(),
   }
 }
 
@@ -34,7 +43,6 @@ export default function App() {
   const [feed, setFeed] = useState<FeedState>({ status: 'loading' })
   const [watchMode, setWatchMode] = useState<WatchMode>(initialMode)
   const [overviewOpen, setOverviewOpen] = useState(true)
-  const spots = feed.status === 'live' ? [...designSpots, ['inflow', '成交活跃'] as const] : [...designSpots, ['inflow', '主力净流'] as const]
   const { watched, breadth } = useMemo(
     () => ({
       watched: data.stocks.filter((s) => s.isWatch),
@@ -47,6 +55,7 @@ export default function App() {
   const timer = useRef<number>(0)
   const watchKeys = useRef<Set<string> | null>(savedWatch)
   const [failure, setFailure] = useState(false)
+
   useEffect(() => {
     const el = (selector: string) => root.current!.querySelector<HTMLElement>(selector)!
     try {
@@ -79,49 +88,80 @@ export default function App() {
       engine.current = null
     }
   }, [store, data, preference])
+
   useEffect(() => {
     let stopped = false
-    let timer = 0
+    let pollTimer = 0
     let controller: AbortController | null = null
     async function loadSnapshot() {
       controller = new AbortController()
       try {
-        const response = await fetch(`${quoteApiBase}/api/snapshot`, {
+        let response = await fetch(snapshotUrl, {
           signal: controller.signal,
-          cache: 'no-store',
+          cache: useStaticSnapshot ? 'no-cache' : 'no-store',
         })
-        if (!response.ok) throw new Error(response.status === 503 ? '正在获取首轮全球行情' : `HTTP ${response.status}`)
+        // In local `pnpm preview` without a bundled snapshot.json, fall back to localhost API.
+        if (
+          !response.ok &&
+          useStaticSnapshot &&
+          !import.meta.env.VITE_SNAPSHOT_URL &&
+          (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
+        ) {
+          response = await fetch(`${quoteApiBase}/api/snapshot`, {
+            signal: controller.signal,
+            cache: 'no-store',
+          })
+        }
+        if (!response.ok) {
+          let detail = response.status === 503 ? '正在初始化全球真实行情库，请稍候' : `HTTP ${response.status}`
+          try {
+            const payload = (await response.json()) as { error?: string }
+            if (payload.error) detail = payload.error
+          } catch {
+            /* Ignore non-JSON error payload */
+          }
+          throw new Error(detail)
+        }
         const snapshot = (await response.json()) as LiveSnapshot
         if (stopped) return
         const result = applyLiveSnapshot(data, snapshot, watchKeys.current)
-        if (!result.applied) throw new Error(result.reason)
+        if (result.rebuilt) engine.current?.rebuild()
         store.setState((s) => ({ revision: s.revision + 1 }))
+        const populated = snapshot.populatedMarkets ?? Object.keys(snapshot.markets).length
+        const totalMarkets = snapshot.totalMarkets ?? data.markets.length
         setFeed({
           status: 'live',
           source: snapshot.source,
           asOf: snapshot.asOf,
           stale: snapshot.staleMarkets,
           open: snapshot.openMarkets || [],
+          populatedMarkets: populated,
+          totalMarkets,
           total: result.total,
         })
-        timer = window.setTimeout(() => void loadSnapshot(), 30_000)
+        pollTimer = window.setTimeout(
+          () => void loadSnapshot(),
+          useStaticSnapshot ? 60_000 : populated < totalMarkets ? 10_000 : 30_000,
+        )
       } catch (error) {
         if (stopped || (error instanceof DOMException && error.name === 'AbortError')) return
+        const message = String((error as Error).message || error)
         setFeed((prev) =>
           prev.status === 'live'
-            ? { ...prev, error: String((error as Error).message || error) }
-            : { status: 'offline', error: String((error as Error).message || error) },
+            ? { ...prev, error: message }
+            : { status: 'offline', error: message },
         )
-        timer = window.setTimeout(() => void loadSnapshot(), 3_000)
+        pollTimer = window.setTimeout(() => void loadSnapshot(), 3_000)
       }
     }
     void loadSnapshot()
     return () => {
       stopped = true
       controller?.abort()
-      window.clearTimeout(timer)
+      window.clearTimeout(pollTimer)
     }
   }, [data, store])
+
   function notify(message: string) {
     store.setState({ message })
     window.clearTimeout(timer.current)
@@ -151,16 +191,6 @@ export default function App() {
   }
   function action(key: Action) {
     const nav = engine.current?.nav
-    if (key === 'pulse') {
-      if (feed.status === 'live') {
-        notify('当前为全球行情快照，不能用模拟异动覆盖')
-        return
-      }
-      simulatePulse(data.stocks)
-      refresh()
-      notify('已模拟一轮盘中异动')
-      return
-    }
     if (key === 'cruising') {
       nav?.toggleCruise()
       return
@@ -184,21 +214,36 @@ export default function App() {
     if (key === 'rotation' && next) notify('蓝色低空航线 · 板块轮动示意')
     if (key === 'cross' && next) notify('紫色航线 · 产业链 / 跨市场联动，非资金转移')
   }
+
   if (failure)
     return (
       <p role="alert" className="p-6">
         无法启动地球。请检查浏览器是否支持 WebGL 和硬件加速，然后刷新页面。
       </p>
     )
+
   const colors = {
     '--up': state.cnColors ? '#ff5268' : '#14e8b4',
     '--down': state.cnColors ? '#14e8b4' : '#ff5268',
   } as CSSProperties
+
   const live = feed.status === 'live'
-  const badge = live ? '全球行情' : feed.status === 'loading' ? '行情连接中' : '模拟行情'
+  const syncing =
+    live &&
+    feed.populatedMarkets !== undefined &&
+    feed.totalMarkets !== undefined &&
+    feed.populatedMarkets < feed.totalMarkets
+  const badge = syncing
+    ? `同步中 ${feed.populatedMarkets}/${feed.totalMarkets}`
+    : live
+      ? '全球行情'
+      : feed.status === 'loading'
+        ? '行情加载中'
+        : '服务离线'
   const badgeTitle = live
-    ? `${feed.source} · ${new Date(feed.asOf || Date.now()).toLocaleTimeString('zh-CN', { hour12: false })} · 可能延迟${feed.error ? ' · 正在重试' : ''}`
-    : feed.error || '正在连接行情服务'
+    ? `${feed.source} · ${data.stocks.length.toLocaleString()} 只 · ${new Date(feed.asOf || Date.now()).toLocaleTimeString('zh-CN', { hour12: false })}${feed.error ? ' · 正在重试' : ''}`
+    : feed.error || '正在连接本地行情库（请运行 pnpm api）'
+
   return (
     <div ref={root} className={state.calm ? 'calm' : ''} style={colors}>
       <div id="canvas-container" />
@@ -254,7 +299,7 @@ export default function App() {
       <Dock
         state={state}
         total={data.stocks.length}
-        live={live}
+        feed={feed}
         markets={data.markets}
         breadth={breadth}
         overviewOpen={overviewOpen}

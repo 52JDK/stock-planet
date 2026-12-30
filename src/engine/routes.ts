@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { R, clamp, smooth } from './geo'
 import type { Market, City } from '../market/types'
 const { PI, min, max, sin } = Math
-export function createRoutes(scene: THREE.Scene, markets: Market[], cyanPulseTex: THREE.Texture) {
+export function createRoutes(scene: THREE.Object3D, markets: Market[], cyanPulseTex: THREE.Texture) {
   const routes: ReturnType<typeof arc>[] = []
   function arc(from: City, to: City, i: number, world = false) {
     let a = from.pos.clone().normalize(),

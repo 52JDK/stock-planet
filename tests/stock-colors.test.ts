@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import { Scene, Points, Color } from 'three'
 import { createLights } from '../src/engine/lights'
-import { createMockUniverse } from '../src/market/mock'
+import { createTestUniverse } from './fixtures'
 import { quoteColor } from '../src/market/palette'
 
 it('同一市场的上涨和下跌个股在全景与近景保持各自的颜色', () => {
-  const data = createMockUniverse()
+  const data = createTestUniverse()
   const market = data.markets.find((m) => m.id === 'CN')!
   const samples = [market.stocks.find((s) => s.pct > 0)!, market.stocks.find((s) => s.pct < 0)!]
   const scene = new Scene()
@@ -18,11 +18,13 @@ it('同一市场的上涨和下跌个股在全景与近景保持各自的颜色'
   })
   try {
     const lights = createLights(scene, data)
-    const particles = scene.children.find(
-      (o): o is Points => o instanceof Points && o.geometry.hasAttribute('aColor'),
-    )!
-    expect(particles.geometry.hasAttribute('aMarketColor')).toBe(false)
-    const color = particles.geometry.getAttribute('aColor')
+    let particles: Points | undefined
+    scene.traverse((o) => {
+      if (o instanceof Points && o.geometry.hasAttribute('aColor')) particles = o
+    })
+    expect(particles).toBeDefined()
+    expect(particles!.geometry.hasAttribute('aMarketColor')).toBe(false)
+    const color = particles!.geometry.getAttribute('aColor')
     for (const cnColors of [true, false]) {
       lights.sync({ selectedIdx: -1, spotlight: 'all', cnColors }, null)
       for (const z of [440, 48]) {

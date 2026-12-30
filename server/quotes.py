@@ -1,19 +1,28 @@
-"""Free, open-source quote relay for Stock Planet.
+"""SQLite-backed tiered real-market quote relay for Stock Planet.
 
-* A shares: AKShare (`stock_zh_a_spot`, Sina public quotes), whole-market snapshot.
-* Other markets: yfinance (Yahoo Finance's public pages), leading primary listings.
+* Tier 1 (major — full market):
+  - CN: AKShare Sina whole-market spot (~5,300+ A shares)
+  - US: yfinance EquityQuery screener across primary US exchanges & 11 GICS sectors (~3,500–4,000 stocks)
+  - HK: AKShare Sina whole-market spot (~2,500+ HK shares, Chinese names & real turnover)
+        with yfinance HKG screener fallback + idle sector enrichment
+* Tier 2 (developed — 150–500 leading domestic equities per market with GICS sectors):
+  JP, KR, TW, GB, DE, EU, IN, AU, CA, CH, SG, BR
+* Tier 3 (regional — 60–150 leading domestic equities per market with GICS sectors):
+  IT, SE, NO, DK, FI, PL, AT, GR, TR, ME, IL, EG, MX, AR, CL, NZ, MY, ID, TH, VN, PK
 
-Both libraries are open source, but the upstream data is public / delayed and
-subject to each website's terms. This is a prototype / research service, not a
-licensed market-data feed.
+All quotes persist to `server/market.db` (SQLite WAL). Restarts serve persisted real
+quotes immediately with zero mock fallback. Open markets refresh more frequently;
+closed markets refresh slowly during idle windows.
 """
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import math
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -26,12 +35,96 @@ import akshare as ak
 import exchange_calendars as xcals
 import yfinance as yf
 
+from db import DEFAULT_DB_PATH, QuoteStore
+
 BASE = Path(__file__).resolve().parent
 UNIVERSE = json.loads((BASE / "global-universe.json").read_text(encoding="utf-8"))
 PORT = int(os.environ.get("QUOTE_SERVER_PORT", "8788"))
-REFRESH_SECONDS = float(os.environ.get("QUOTE_REFRESH_MS", "300000")) / 1000.0
-CN_TARGET = 5200
-SOURCE = "AKShare + yfinance 开源数据"
+DB_PATH = Path(os.environ.get("QUOTE_DB_PATH", str(DEFAULT_DB_PATH)))
+SOURCE = "AKShare + yfinance 实时入库"
+
+GICS_SECTORS = (
+    "Technology",
+    "Communication Services",
+    "Financial Services",
+    "Healthcare",
+    "Consumer Cyclical",
+    "Consumer Defensive",
+    "Industrials",
+    "Energy",
+    "Basic Materials",
+    "Utilities",
+    "Real Estate",
+)
+
+TIER_INTERVALS = {
+    "major": {
+        "open": float(os.environ.get("QUOTE_MAJOR_OPEN_S", "300")),
+        "closed": float(os.environ.get("QUOTE_MAJOR_CLOSED_S", "14400")),
+    },
+    "developed": {
+        "open": float(os.environ.get("QUOTE_DEV_OPEN_S", "900")),
+        "closed": float(os.environ.get("QUOTE_DEV_CLOSED_S", "28800")),
+    },
+    "regional": {
+        "open": float(os.environ.get("QUOTE_REG_OPEN_S", "1800")),
+        "closed": float(os.environ.get("QUOTE_REG_CLOSED_S", "64800")),
+    },
+}
+
+MARKET_CONFIG: dict[str, dict] = {
+    # Tier 1: Major markets (full coverage)
+    "CN": {"tier": "major", "currency": "CNY", "target": 5200, "exchanges": ["SHH", "SHZ"]},
+    "US": {
+        "tier": "major",
+        "currency": "USD",
+        "target": 4200,
+        "exchanges": ["NYQ", "NMS", "NGM", "NCM", "ASE"],
+    },
+    "HK": {"tier": "major", "currency": "HKD", "target": 2800, "exchanges": ["HKG"]},
+    # Tier 2: Developed & large markets
+    "JP": {"tier": "developed", "currency": "JPY", "target": 500, "exchanges": ["JPX"]},
+    "KR": {"tier": "developed", "currency": "KRW", "target": 300, "exchanges": ["KSC", "KOE"]},
+    "TW": {"tier": "developed", "currency": "TWD", "target": 300, "exchanges": ["TAI", "TWO"]},
+    "GB": {"tier": "developed", "currency": "GBP", "target": 300, "exchanges": ["LSE"]},
+    "DE": {"tier": "developed", "currency": "EUR", "target": 250, "exchanges": ["GER"]},
+    "EU": {
+        "tier": "developed",
+        "currency": "EUR",
+        "target": 300,
+        "exchanges": ["PAR", "AMS", "MCE", "BRU", "LIS"],
+    },
+    "IN": {"tier": "developed", "currency": "INR", "target": 400, "exchanges": ["NSI"]},
+    "AU": {"tier": "developed", "currency": "AUD", "target": 300, "exchanges": ["ASX"]},
+    "CA": {"tier": "developed", "currency": "CAD", "target": 250, "exchanges": ["TOR"]},
+    "CH": {"tier": "developed", "currency": "CHF", "target": 150, "exchanges": ["EBS"]},
+    "SG": {"tier": "developed", "currency": "SGD", "target": 150, "exchanges": ["SES"]},
+    "BR": {"tier": "developed", "currency": "BRL", "target": 150, "exchanges": ["SAO"]},
+    # Tier 3: Regional markets (updated gently on idle schedule)
+    "IT": {"tier": "regional", "currency": "EUR", "target": 120, "exchanges": ["MIL"]},
+    "SE": {"tier": "regional", "currency": "SEK", "target": 120, "exchanges": ["STO"]},
+    "NO": {"tier": "regional", "currency": "NOK", "target": 100, "exchanges": ["OSL"]},
+    "DK": {"tier": "regional", "currency": "DKK", "target": 80, "exchanges": ["CPH"]},
+    "FI": {"tier": "regional", "currency": "EUR", "target": 80, "exchanges": ["HEL"]},
+    "PL": {"tier": "regional", "currency": "PLN", "target": 100, "exchanges": ["WSE"]},
+    "AT": {"tier": "regional", "currency": "EUR", "target": 60, "exchanges": ["VIE"]},
+    "GR": {"tier": "regional", "currency": "EUR", "target": 60, "exchanges": ["ATH"]},
+    "TR": {"tier": "regional", "currency": "TRY", "target": 120, "exchanges": ["IST"]},
+    "ME": {"tier": "regional", "currency": "SAR", "target": 120, "exchanges": ["SAU", "DFM"], "anyCurrency": True},
+    "IL": {"tier": "regional", "currency": "ILS", "target": 100, "exchanges": ["TLV"]},
+    "EG": {"tier": "regional", "currency": "EGP", "target": 60, "exchanges": ["CAI"]},
+    "MX": {"tier": "regional", "currency": "MXN", "target": 80, "exchanges": ["MEX"]},
+    "AR": {"tier": "regional", "currency": "ARS", "target": 60, "exchanges": ["BUE"]},
+    "CL": {"tier": "regional", "currency": "CLP", "target": 60, "exchanges": ["SGO"]},
+    "NZ": {"tier": "regional", "currency": "NZD", "target": 80, "exchanges": ["NZE"]},
+    "MY": {"tier": "regional", "currency": "MYR", "target": 120, "exchanges": ["KLS"]},
+    "ID": {"tier": "regional", "currency": "IDR", "target": 150, "exchanges": ["JKT"]},
+    "TH": {"tier": "regional", "currency": "THB", "target": 150, "exchanges": ["SET"]},
+    "VN": {"tier": "regional", "currency": "VND", "target": 100, "exchanges": ["VSE"]},
+    "PK": {"tier": "regional", "currency": "PKR", "target": 80, "exchanges": ["KAR"]},
+}
+MARKET_ORDER = list(MARKET_CONFIG.keys())
+
 CALENDARS = {
     "CN": ["XSHG"],
     "US": ["XNYS"],
@@ -66,54 +159,36 @@ CALENDARS = {
     "ID": ["XIDX"],
     "TH": ["XBKK"],
 }
-CURRENCY = {
-    "US": "USD",
-    "HK": "HKD",
-    "JP": "JPY",
-    "KR": "KRW",
-    "TW": "TWD",
-    "GB": "GBP",
-    "EU": "EUR",
-    "DE": "EUR",
-    "CH": "CHF",
-    "ME": "SAR",
-    "IN": "INR",
-    "SG": "SGD",
-    "AU": "AUD",
-    "CA": "CAD",
-    "BR": "BRL",
-    "IT": "EUR",
-    "SE": "SEK",
-    "NO": "NOK",
-    "DK": "DKK",
-    "FI": "EUR",
-    "PL": "PLN",
-    "AT": "EUR",
-    "GR": "EUR",
-    "TR": "TRY",
-    "EG": "EGP",
-    "IL": "ILS",
-    "MX": "MXN",
-    "AR": "ARS",
-    "CL": "CLP",
-    "NZ": "NZD",
-    "MY": "MYR",
-    "ID": "IDR",
-    "TH": "THB",
-    "VN": "VND",
-    "PK": "PKR",
+
+SUBUNIT_CURRENCY = {
+    "GBp": ("GBP", 0.01),
+    "GBX": ("GBP", 0.01),
+    "ILA": ("ILS", 0.01),
+    "ZAc": ("ZAR", 0.01),
 }
 
-snapshot = None
-previous_global = {}
-last_error = None
-last_attempt = None
-refreshing = False
+BDR_RE = re.compile(r"(34|35|39)\.SA$")
+
+store = QuoteStore(DB_PATH)
+snapshot: dict | None = None
+syncing_markets: set[str] = set()
+last_error: str | None = None
+last_attempt: str | None = None
 lock = threading.Lock()
+_calendar_cache: dict[str, object] = {}
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def parse_iso(value: str | None) -> float | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
 
 
 def finite(value) -> bool:
@@ -123,27 +198,22 @@ def finite(value) -> bool:
         return False
 
 
-_calendar_cache = {}
-
-
-def _calendar(code):
+def _calendar(code: str):
     if code not in _calendar_cache:
         _calendar_cache[code] = xcals.get_calendar(code)
     return _calendar_cache[code]
 
 
-def market_open(market_id):
+def market_open(market_id: str) -> bool:
     codes = CALENDARS.get(market_id)
     if not codes:
         return False
-
     try:
         import pandas as pd
 
         moment = pd.Timestamp(datetime.now(timezone.utc))
     except Exception:
         return False
-
     for code in codes:
         try:
             schedule = _calendar(code).schedule
@@ -159,13 +229,13 @@ def market_open(market_id):
     return False
 
 
-def open_markets():
+def open_markets() -> list[str]:
     return [market_id for market_id in CALENDARS if market_open(market_id)]
 
 
-def fetch_cn():
+def fetch_cn() -> list[dict]:
     frame = ak.stock_zh_a_spot()
-    rows = []
+    rows: list[dict] = []
     frame = frame.loc[:, ["代码", "名称", "最新价", "涨跌幅", "成交额"]]
     for item in frame.to_dict("records"):
         code = str(item.get("代码", ""))
@@ -178,32 +248,213 @@ def fetch_cn():
         amount = item.get("成交额")
         if not code.isdigit() or len(code) != 6 or not finite(price) or not finite(pct):
             continue
-        price = float(price)
-        if price <= 0:
+        price_val = float(price)
+        if price_val <= 0:
             continue
         rows.append(
             {
                 "code": code,
                 "name": str(item.get("名称", code)).strip(),
-                "price": round(price, 3),
+                "price": round(price_val, 3),
                 "pct": round(float(pct), 2),
                 "turnover": round(max(0.0, float(amount)) / 1e8, 2) if finite(amount) else 0.0,
+                "market_cap": 0.0,
                 "currency": "CNY",
                 "sector": "",
             }
         )
-    if len(rows) < CN_TARGET:
-        raise RuntimeError(f"AKShare A shares short: {len(rows)}/{CN_TARGET}")
-    # Keep the most actively traded names in the display universe, then use a
-    # stable code order so slots do not reshuffle on each refresh.
+    if len(rows) < 4000:
+        raise RuntimeError(f"AKShare A shares unexpectedly short: {len(rows)}")
     rows.sort(key=lambda row: (-row["turnover"], row["code"]))
-    rows = rows[:CN_TARGET]
-    rows.sort(key=lambda row: row["code"])
     return rows
 
 
-def fetch_global(previous):
-    tickers = [item["ticker"] for rows in UNIVERSE.values() for item in rows]
+def normalize_hk_code(raw: str) -> str:
+    digits = "".join(ch for ch in str(raw) if ch.isdigit())
+    if not digits:
+        return str(raw).strip()
+    short = digits.lstrip("0") or "0"
+    if len(short) < 4:
+        short = short.zfill(4)
+    return f"{short}.HK"
+
+
+def fetch_hk_sina() -> list[dict]:
+    frame = ak.stock_hk_spot()
+    rows: list[dict] = []
+    for item in frame.to_dict("records"):
+        raw_code = str(item.get("代码", "")).strip()
+        price = item.get("最新价")
+        pct = item.get("涨跌幅")
+        amount = item.get("成交额")
+        volume = item.get("成交量")
+        if not raw_code or not finite(price) or not finite(pct):
+            continue
+        price_val = float(price)
+        if price_val <= 0:
+            continue
+        name = str(item.get("中文名称") or item.get("英文名称") or raw_code).strip()
+        if finite(amount) and float(amount) > 0:
+            turnover = float(amount) / 1e8
+        elif finite(volume) and float(volume) > 0:
+            turnover = (price_val * float(volume)) / 1e8
+        else:
+            turnover = 0.0
+        rows.append(
+            {
+                "code": normalize_hk_code(raw_code),
+                "name": name,
+                "price": round(price_val, 3),
+                "pct": round(float(pct), 2),
+                "turnover": round(max(0.0, turnover), 2),
+                "market_cap": 0.0,
+                "currency": "HKD",
+                "sector": "",
+            }
+        )
+    if len(rows) < 500:
+        raise RuntimeError(f"AKShare HK shares unexpectedly short: {len(rows)}")
+    rows.sort(key=lambda row: (-row["turnover"], row["code"]))
+    return rows
+
+
+def _parse_screener_quote(market_id: str, cfg: dict, item: dict, sector: str) -> dict | None:
+    symbol = str(item.get("symbol") or "").strip()
+    if not symbol:
+        return None
+    price = item.get("regularMarketPrice")
+    if not finite(price) or float(price) <= 0:
+        return None
+    raw_currency = str(item.get("currency") or cfg["currency"])
+    currency, scale = SUBUNIT_CURRENCY.get(raw_currency, (raw_currency, 1.0))
+    if not cfg.get("anyCurrency") and currency != cfg["currency"]:
+        return None
+
+    name = str(item.get("shortName") or item.get("longName") or symbol).strip()
+    if market_id == "BR" and BDR_RE.search(symbol):
+        return None
+    if market_id == "CA" and "CDR" in name.upper():
+        return None
+    if market_id == "EU" and "%" in name:
+        return None
+
+    price_val = float(price) * scale
+    pct = item.get("regularMarketChangePercent")
+    pct_val = float(pct) if finite(pct) else 0.0
+    volume = item.get("regularMarketVolume")
+    vol_val = max(0.0, float(volume)) if finite(volume) else 0.0
+    cap = item.get("marketCap")
+    cap_val = max(0.0, float(cap)) if finite(cap) else 0.0
+    turnover = (price_val * vol_val) / 1e8
+
+    return {
+        "code": symbol,
+        "name": name,
+        "price": round(price_val, 3),
+        "pct": round(pct_val, 2),
+        "turnover": round(max(0.0, turnover), 2),
+        "market_cap": cap_val,
+        "currency": currency,
+        "sector": sector or str(item.get("sector") or "").strip(),
+    }
+
+
+def _exchange_query(exchanges: list[str], sector: str | None = None):
+    clauses = [
+        yf.EquityQuery("is-in", ["exchange", *exchanges])
+        if len(exchanges) > 1
+        else yf.EquityQuery("eq", ["exchange", exchanges[0]]),
+        yf.EquityQuery("gt", ["intradaymarketcap", 0]),
+    ]
+    if sector:
+        clauses.append(yf.EquityQuery("eq", ["sector", sector]))
+    return yf.EquityQuery("and", clauses)
+
+
+def _fetch_screener_pages(
+    market_id: str,
+    cfg: dict,
+    query,
+    limit: int,
+    sector: str,
+) -> list[dict]:
+    collected: list[dict] = []
+    offset = 0
+    page_size = min(250, max(limit, 50))
+    while len(collected) < limit:
+        res = yf.screen(
+            query,
+            size=page_size,
+            offset=offset,
+            sortField="intradaymarketcap",
+            sortAsc=False,
+        )
+        quotes = res.get("quotes") or []
+        if not quotes:
+            break
+        for item in quotes:
+            parsed = _parse_screener_quote(market_id, cfg, item, sector)
+            if parsed:
+                collected.append(parsed)
+                if len(collected) >= limit:
+                    break
+        total = int(res.get("total") or 0)
+        offset += len(quotes)
+        if offset >= total or len(quotes) < page_size:
+            break
+    return collected
+
+
+def fetch_screener_market(market_id: str, cfg: dict) -> list[dict]:
+    exchanges = cfg["exchanges"]
+    target = int(cfg["target"])
+    by_code: dict[str, dict] = {}
+
+    if cfg["tier"] == "major":
+        per_sector_limit = 1000
+    else:
+        per_sector_limit = max(20, math.ceil(target / 4))
+
+    for sector in GICS_SECTORS:
+        try:
+            items = _fetch_screener_pages(
+                market_id, cfg, _exchange_query(exchanges, sector), per_sector_limit, sector
+            )
+            for row in items:
+                prev = by_code.get(row["code"])
+                if not prev or row["market_cap"] > prev["market_cap"]:
+                    by_code[row["code"]] = row
+        except Exception:
+            continue
+
+    # Top up with an unfiltered exchange query if sector-tagged results are sparse
+    # (common in smaller regional markets where Yahoo omits sector tags on some tickers).
+    if len(by_code) < min(target, 40) or (cfg["tier"] != "major" and len(by_code) < target):
+        try:
+            extras = _fetch_screener_pages(
+                market_id, cfg, _exchange_query(exchanges, None), min(target * 2, 500), ""
+            )
+            for row in extras:
+                if row["code"] not in by_code:
+                    by_code[row["code"]] = row
+        except Exception:
+            pass
+
+    rows = list(by_code.values())
+    if len(rows) < 5 and market_id in UNIVERSE:
+        return fetch_fallback_universe_market(market_id, cfg)
+
+    rows.sort(key=lambda row: (-row["market_cap"], -row["turnover"], row["code"]))
+    if target > 0 and len(rows) > target:
+        rows = rows[:target]
+    return rows
+
+
+def fetch_fallback_universe_market(market_id: str, cfg: dict) -> list[dict]:
+    items = UNIVERSE.get(market_id) or []
+    if not items:
+        return []
+    tickers = [item["ticker"] for item in items]
     frame = yf.download(
         tickers,
         period="5d",
@@ -215,148 +466,226 @@ def fetch_global(previous):
         timeout=25,
     )
     if frame is None or frame.empty:
-        raise RuntimeError("yfinance returned no data")
-    current = {}
-    latest = dict(previous)
-    stale_markets = set()
-    missing_tickers = []
-    live_count = 0
-    for market, rows in UNIVERSE.items():
-        quotes = []
-        for item in rows:
-            ticker = item["ticker"]
-            close = None
-            volume = None
-            pct = 0.0
-            try:
-                if len(tickers) == 1:
-                    series = frame["Close"].dropna()
-                    vol = frame["Volume"].reindex(series.index).dropna()
-                else:
-                    series = frame[ticker]["Close"].dropna()
-                    vol = frame[ticker]["Volume"].reindex(series.index).dropna()
-                if len(series):
-                    close = float(series.iloc[-1])
-                    prev = float(series.iloc[-2]) if len(series) > 1 else close
-                    volume = float(vol.iloc[-1]) if len(vol) else 0.0
-                    pct = ((close / prev - 1.0) * 100.0) if prev > 0 else 0.0
-            except (KeyError, IndexError, TypeError, ValueError):
-                close = None
-                pct = 0.0
-            if close is None or not finite(close) or close <= 0:
-                old = previous.get((market, ticker))
-                stale_markets.add(market)
-                if old:
-                    quote = dict(old)
-                else:
-                    missing_tickers.append(ticker)
-                    quote = {
-                        "code": ticker,
-                        "name": item["name"],
-                        "price": 0.0,
-                        "pct": 0.0,
-                        "turnover": 0.0,
-                        "currency": CURRENCY.get(market, "USD"),
-                        "sector": "",
-                        "missing": True,
-                    }
+        raise RuntimeError(f"yfinance fallback returned no data for {market_id}")
+    rows: list[dict] = []
+    for item in items:
+        ticker = item["ticker"]
+        try:
+            if len(tickers) == 1:
+                series = frame["Close"].dropna()
+                vol = frame["Volume"].reindex(series.index).dropna()
             else:
-                live_count += 1
-                price = round(close, 3)
-                amount = (close * (volume or 0.0)) / 1e8 if finite(volume) else 0.0
-                quote = {
+                series = frame[ticker]["Close"].dropna()
+                vol = frame[ticker]["Volume"].reindex(series.index).dropna()
+            if not len(series):
+                continue
+            close = float(series.iloc[-1])
+            prev = float(series.iloc[-2]) if len(series) > 1 else close
+            volume = float(vol.iloc[-1]) if len(vol) else 0.0
+            if not finite(close) or close <= 0:
+                continue
+            pct = ((close / prev - 1.0) * 100.0) if prev > 0 else 0.0
+            amount = (close * volume) / 1e8 if finite(volume) else 0.0
+            rows.append(
+                {
                     "code": ticker,
                     "name": item["name"],
-                    "price": price,
+                    "price": round(close, 3),
                     "pct": round(pct, 2) if finite(pct) else 0.0,
                     "turnover": round(max(0.0, amount), 2),
-                    "currency": CURRENCY.get(market, "USD"),
+                    "market_cap": 0.0,
+                    "currency": cfg["currency"],
                     "sector": "",
                 }
-                latest[(market, ticker)] = dict(quote)
-            quotes.append(quote)
-        current[market] = quotes
-    if live_count == 0 or live_count < len(tickers) * 0.5:
-        raise RuntimeError(f"yfinance returned too few valid quotes: {live_count}/{len(tickers)}")
-    return current, latest, stale_markets, missing_tickers
+            )
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+    if not rows:
+        raise RuntimeError(f"yfinance fallback produced 0 valid rows for {market_id}")
+    return rows
 
 
-def refresh_once():
-    global snapshot, previous_global, last_error, last_attempt, refreshing
+def fetch_cn_screener() -> list[dict]:
+    """Fallback A-share fetcher via yfinance screener (reliable from overseas runners)."""
+    cfg = MARKET_CONFIG["CN"]
+    rows = fetch_screener_market("CN", cfg)
+    cleaned: list[dict] = []
+    seen: set[str] = set()
+    for row in rows:
+        code = row["code"].split(".")[0]
+        if not code.isdigit() or len(code) != 6 or code in seen:
+            continue
+        seen.add(code)
+        cleaned.append({**row, "code": code, "currency": "CNY"})
+    if len(cleaned) < 200:
+        raise RuntimeError(f"yfinance CN screener unexpectedly short: {len(cleaned)}")
+    cleaned.sort(key=lambda row: (-row["turnover"], -row["market_cap"], row["code"]))
+    return cleaned
+
+
+def fetch_market(market_id: str) -> tuple[list[dict], str]:
+    cfg = MARKET_CONFIG[market_id]
+    if market_id == "CN":
+        try:
+            return fetch_cn(), "AKShare 新浪全市场"
+        except Exception as err:
+            print(f"[quotes] CN AKShare failed ({err}), falling back to yfinance SHH/SHZ", flush=True)
+            return fetch_cn_screener(), "yfinance A 股筛选"
+    if market_id == "HK":
+        try:
+            return fetch_hk_sina(), "AKShare 新浪港股全市场"
+        except Exception as err:
+            print(f"[quotes] HK AKShare failed ({err}), falling back to yfinance HKG", flush=True)
+            return fetch_screener_market("HK", cfg), "yfinance HKG"
+    return fetch_screener_market(market_id, cfg), "yfinance 实时筛选"
+
+
+def enrich_hk_sectors() -> int:
+    """Populate real GICS sectors for HK quotes already stored from AKShare."""
+    cfg = MARKET_CONFIG["HK"]
+    sector_map: dict[str, tuple[str, float]] = {}
+    for sector in GICS_SECTORS:
+        try:
+            items = _fetch_screener_pages("HK", cfg, _exchange_query(["HKG"], sector), 400, sector)
+            for row in items:
+                code = normalize_hk_code(row["code"].split(".")[0])
+                sector_map[code] = (sector, row["market_cap"])
+        except Exception:
+            continue
+    return store.enrich_sectors("HK", sector_map)
+
+
+def reload_snapshot() -> dict | None:
+    global snapshot
+    loaded = store.load_snapshot(MARKET_ORDER, open_markets(), SOURCE, now_iso())
     with lock:
-        if refreshing:
-            return
-        refreshing = True
-        last_attempt = now_iso()
-        prev_global_copy = dict(previous_global)
-        old_markets = dict(snapshot["markets"]) if snapshot else {}
-    cn_rows = None
-    global_rows = None
-    latest = None
-    stale_markets = set()
-    errors = []
+        snapshot = loaded
+    return loaded
+
+
+def refresh_market(market_id: str) -> bool:
+    global last_error, last_attempt
+    cfg = MARKET_CONFIG[market_id]
+    attempt = now_iso()
+    with lock:
+        syncing_markets.add(market_id)
+        last_attempt = attempt
     try:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            cn_future = pool.submit(fetch_cn)
-            global_future = pool.submit(fetch_global, prev_global_copy)
-            try:
-                cn_rows = cn_future.result()
-            except Exception as error:  # noqa: BLE001
-                errors.append(f"CN: {error}")
-            try:
-                global_rows, latest, partial_stale, missing = global_future.result()
-                stale_markets.update(partial_stale)
-                if missing:
-                    sample = ", ".join(missing[:5])
-                    suffix = f" (+{len(missing) - 5})" if len(missing) > 5 else ""
-                    errors.append(f"missing {len(missing)} tickers: {sample}{suffix}")
-            except Exception as error:  # noqa: BLE001
-                errors.append(f"global: {error}")
-        if cn_rows is None:
-            cn_rows = old_markets.get("CN")
-            if cn_rows is not None:
-                stale_markets.add("CN")
-        if global_rows is None:
-            global_rows = {key: value for key, value in old_markets.items() if key != "CN"}
-            if global_rows:
-                stale_markets.update(global_rows.keys())
-        if cn_rows is None or not global_rows:
-            with lock:
-                last_error = "; ".join(errors) + "; waiting for complete snapshot"
-            return
-        markets = {"CN": cn_rows, **global_rows}
-        expected = {"CN": CN_TARGET, **{market: len(rows) for market, rows in UNIVERSE.items()}}
-        if any(len(markets.get(market, [])) != count for market, count in expected.items()):
-            with lock:
-                last_error = "; ".join(errors) + "; market count mismatch"
-            return
-        next_snapshot = {
-            "source": SOURCE,
-            "asOf": now_iso(),
-            "staleMarkets": sorted(stale_markets),
-            "openMarkets": open_markets(),
-            "markets": markets,
-        }
-        with lock:
-            snapshot = next_snapshot
-            if latest:
-                previous_global = latest
-            last_error = "; ".join(errors) if errors else None
-        total = sum(len(rows) for rows in markets.values())
-        print(f"[quotes] {total} symbols across {len(markets)} markets", flush=True)
+        rows, src = fetch_market(market_id)
+        saved = store.save_market_quotes(market_id, cfg["tier"], rows, src, now_iso())
+        if saved > 0:
+            print(f"[quotes] {market_id} ({cfg['tier']}): {saved} symbols saved ({src})", flush=True)
+            return True
+        store.record_error(market_id, cfg["tier"], attempt, "0 valid quotes returned")
+        return False
     except Exception as error:  # noqa: BLE001
+        msg = f"{market_id}: {error}"
+        store.record_error(market_id, cfg["tier"], attempt, str(error))
         with lock:
-            last_error = str(error)
-        print(f"[quotes] refresh failed: {error}", flush=True)
+            last_error = msg
+        print(f"[quotes] {msg}", flush=True)
+        return False
     finally:
         with lock:
-            refreshing = False
+            syncing_markets.discard(market_id)
 
 
-def worker():
+def select_due_markets(
+    meta: dict[str, dict],
+    currently_open: set[str],
+    now_ts: float,
+) -> tuple[list[str], list[str]]:
+    """Return (urgent_markets, idle_markets) due for refresh."""
+    unpopulated_major: list[str] = []
+    unpopulated_other: list[str] = []
+    due_open: list[tuple[int, float, str]] = []
+    due_idle: list[tuple[int, float, str]] = []
+    tier_rank = {"major": 0, "developed": 1, "regional": 2}
+
+    for mid in MARKET_ORDER:
+        cfg = MARKET_CONFIG[mid]
+        info = meta.get(mid)
+        count = info["count"] if info else 0
+        last_upd = parse_iso(info["lastUpdated"]) if info else None
+        last_att = parse_iso(info["lastAttempt"]) if info else None
+
+        # Retry backoff (2 min) for failed empty markets so we don't hammer Yahoo in a tight loop.
+        if count == 0:
+            if last_att is not None and now_ts - last_att < 120:
+                continue
+            if cfg["tier"] == "major":
+                unpopulated_major.append(mid)
+            else:
+                unpopulated_other.append(mid)
+            continue
+
+        is_open = mid in currently_open
+        interval = TIER_INTERVALS[cfg["tier"]]["open" if is_open else "closed"]
+        age = (now_ts - last_upd) if last_upd is not None else float("inf")
+        if age < interval:
+            continue
+        if last_att is not None and now_ts - last_att < 120:
+            continue
+
+        entry = (tier_rank[cfg["tier"]], -age, mid)
+        if is_open:
+            due_open.append(entry)
+        else:
+            due_idle.append(entry)
+
+    if unpopulated_major:
+        return unpopulated_major, []
+
+    due_open.sort()
+    due_idle.sort()
+    urgent = [mid for _, _, mid in due_open]
+    # Populate empty non-major markets before steady-state idle refreshes, 3 at a time.
+    idle = (unpopulated_other[:3]) if unpopulated_other else [mid for _, _, mid in due_idle[:2]]
+    return urgent, idle
+
+
+def scheduler_loop() -> None:
+    last_hk_enrich = 0.0
     while True:
-        refresh_once()
-        time.sleep(REFRESH_SECONDS)
+        try:
+            meta = store.get_market_meta()
+            currently_open = set(open_markets())
+            now_ts = time.time()
+            urgent, idle = select_due_markets(meta, currently_open, now_ts)
+
+            changed = False
+            if urgent:
+                with ThreadPoolExecutor(max_workers=min(3, len(urgent))) as pool:
+                    results = list(pool.map(refresh_market, urgent))
+                changed = any(results)
+            elif idle:
+                for mid in idle:
+                    if refresh_market(mid):
+                        changed = True
+                    time.sleep(0.6)
+            elif now_ts - last_hk_enrich > 21600 and meta.get("HK", {}).get("count", 0) > 0:
+                # Gently enrich HK GICS sectors during true idle windows (every 6h).
+                try:
+                    n = enrich_hk_sectors()
+                    if n:
+                        print(f"[quotes] HK idle sector enrichment updated {n} symbols", flush=True)
+                        changed = True
+                except Exception:
+                    pass
+                last_hk_enrich = now_ts
+
+            if changed or snapshot is None:
+                reload_snapshot()
+            else:
+                # Keep `openMarkets` fresh even when no market price refresh occurred.
+                with lock:
+                    if snapshot is not None:
+                        snapshot["openMarkets"] = sorted(currently_open)
+        except Exception as error:  # noqa: BLE001
+            with lock:
+                last_error = str(error)
+            print(f"[quotes] scheduler error: {error}", flush=True)
+        time.sleep(10)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -397,15 +726,27 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/health":
             with lock:
-                body = {
-                    "ok": True,
-                    "ready": snapshot is not None,
-                    "source": SOURCE,
-                    "asOf": snapshot["asOf"] if snapshot else None,
-                    "lastAttempt": last_attempt,
-                    "lastError": last_error,
-                    "markets": {key: len(rows) for key, rows in snapshot["markets"].items()} if snapshot else None,
-                }
+                snap = snapshot
+                syncing = sorted(syncing_markets)
+                err = last_error
+                attempt = last_attempt
+            body = {
+                "ok": True,
+                "ready": snap is not None,
+                "source": SOURCE,
+                "dbPath": str(DB_PATH),
+                "asOf": snap["asOf"] if snap else None,
+                "rosterHash": snap["rosterHash"] if snap else None,
+                "totalSymbols": sum(len(rows) for rows in snap["markets"].values()) if snap else 0,
+                "populatedMarkets": snap["populatedMarkets"] if snap else 0,
+                "totalMarkets": len(MARKET_ORDER),
+                "openMarkets": snap["openMarkets"] if snap else open_markets(),
+                "syncing": syncing,
+                "lastAttempt": attempt,
+                "lastError": err,
+                "markets": {key: len(rows) for key, rows in snap["markets"].items()} if snap else {},
+                "marketMeta": snap["marketMeta"] if snap else store.get_market_meta(),
+            }
             self.send_json(200, body)
             return
         if path == "/api/snapshot":
@@ -413,16 +754,118 @@ class Handler(BaseHTTPRequestHandler):
                 body = snapshot
                 err = last_error
                 attempt = last_attempt
+                syncing = sorted(syncing_markets)
             if body is None:
-                self.send_json(503, {"error": err or "正在获取首轮全球行情，请稍候", "lastAttempt": attempt})
+                self.send_json(
+                    503,
+                    {
+                        "error": err or "正在初始化全球真实行情库（首次同步主流市场中）",
+                        "syncing": syncing,
+                        "lastAttempt": attempt,
+                    },
+                )
             else:
                 self.send_json(200, body)
             return
         self.send_json(404, {"error": "Not found. Use /api/snapshot or /api/health."})
 
 
+def run_export(
+    output_path: Path,
+    max_idle: int = 4,
+    bootstrap_all: bool = False,
+    force_all: bool = False,
+) -> dict:
+    """Run one sync cycle and export a static snapshot JSON (for GitHub Pages / CI)."""
+    meta = store.get_market_meta()
+    currently_open = set(open_markets())
+    now_ts = time.time()
+
+    if force_all:
+        targets = list(MARKET_ORDER)
+    else:
+        unpopulated = [mid for mid in MARKET_ORDER if (meta.get(mid, {}).get("count", 0) == 0)]
+        if bootstrap_all and unpopulated:
+            # Put major markets first, then populate every remaining empty market.
+            major_first = [m for m in unpopulated if MARKET_CONFIG[m]["tier"] == "major"]
+            others = [m for m in unpopulated if MARKET_CONFIG[m]["tier"] != "major"]
+            targets = major_first + others
+        else:
+            urgent, idle = select_due_markets(meta, currently_open, now_ts)
+            # Expand idle cap to max_idle for CI runs
+            if len(idle) < max_idle:
+                # Check additional overdue idle markets
+                extra_idle = []
+                for mid in MARKET_ORDER:
+                    if mid in urgent or mid in idle:
+                        continue
+                    cfg = MARKET_CONFIG[mid]
+                    info = meta.get(mid)
+                    count = info["count"] if info else 0
+                    if count == 0:
+                        extra_idle.append((0, mid))
+                        continue
+                    last_upd = parse_iso(info["lastUpdated"]) if info else None
+                    interval = TIER_INTERVALS[cfg["tier"]]["closed"]
+                    age = (now_ts - last_upd) if last_upd is not None else float("inf")
+                    if age >= interval:
+                        extra_idle.append((-age, mid))
+                extra_idle.sort()
+                idle = (idle + [mid for _, mid in extra_idle])[:max_idle]
+            targets = urgent + idle
+
+    if targets:
+        print(f"[quotes] export syncing {len(targets)} markets: {', '.join(targets)}", flush=True)
+        with ThreadPoolExecutor(max_workers=min(4, len(targets))) as pool:
+            list(pool.map(refresh_market, targets))
+    else:
+        print("[quotes] export: all markets fresh in SQLite cache", flush=True)
+
+    snap = reload_snapshot()
+    if snap is None:
+        raise RuntimeError("No market quotes available to export")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    tmp_path.write_text(
+        json.dumps(snap, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    tmp_path.replace(output_path)
+    total = sum(len(rows) for rows in snap["markets"].values())
+    print(
+        f"[quotes] exported {total} symbols across {snap['populatedMarkets']}/{snap['totalMarkets']} markets -> {output_path}",
+        flush=True,
+    )
+    return snap
+
+
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    threading.Thread(target=worker, daemon=True).start()
-    print(f"[quotes] http://127.0.0.1:{PORT}/api/snapshot ({SOURCE}, refresh {REFRESH_SECONDS:.0f}s)", flush=True)
-    server.serve_forever()
+    parser = argparse.ArgumentParser(description="Stock Planet SQLite quote relay & static exporter")
+    parser.add_argument("--export", type=Path, default=None, help="Export static snapshot JSON and exit")
+    parser.add_argument("--max-idle", type=int, default=4, help="Max closed/idle markets to refresh in export mode")
+    parser.add_argument("--bootstrap-all", action="store_true", help="Populate all empty markets in export mode")
+    parser.add_argument("--force-all", action="store_true", help="Force refresh all 36 markets in export mode")
+    args = parser.parse_args()
+
+    if args.export:
+        run_export(
+            args.export,
+            max_idle=args.max_idle,
+            bootstrap_all=args.bootstrap_all,
+            force_all=args.force_all,
+        )
+    else:
+        initial = reload_snapshot()
+        if initial:
+            total = sum(len(rows) for rows in initial["markets"].values())
+            print(
+                f"[quotes] loaded {total} persisted symbols across {initial['populatedMarkets']}/{len(MARKET_ORDER)} markets from {DB_PATH}",
+                flush=True,
+            )
+        else:
+            print(f"[quotes] {DB_PATH} is empty; bootstrapping major markets first...", flush=True)
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        threading.Thread(target=scheduler_loop, daemon=True).start()
+        print(f"[quotes] http://127.0.0.1:{PORT}/api/snapshot ({SOURCE})", flush=True)
+        server.serve_forever()

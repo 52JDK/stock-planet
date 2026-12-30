@@ -33,7 +33,8 @@ export function bindGestures(
     }
     let found = null,
       lim = 144
-    for (let s of ALL_STOCKS) {
+    const pool = state.market ? state.market.stocks : ALL_STOCKS
+    for (let s of pool) {
       if (state.spotlight !== 'all' && !s.active) continue
       const xy = project(s.pos)
       if (!xy) continue

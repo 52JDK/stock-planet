@@ -30,9 +30,14 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
   renderer.setClearColor(0x010308, 1)
   container.appendChild(renderer.domElement)
   const earth = createEarth(scene, data.markets)
-  const lights = createLights(scene, data)
   const nav = createNavigation(camera, data.markets, store, veil, altitude)
-  const overlay = createLabels(camera, labelsLayer, data, lights, nav, elements)
+
+  let pixelRatio = 1
+  let width = innerWidth
+  let height = innerHeight
+  let lights = createLights(scene, data)
+  let overlay = createLabels(camera, labelsLayer, data, lights, nav, elements)
+  let gestureController = new AbortController()
   bindGestures(
     [renderer.domElement, labelsLayer],
     store,
@@ -40,25 +45,9 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     lights,
     data.stocks,
     overlay.project,
-    signal,
+    gestureController.signal,
   )
 
-  function resize() {
-    const W = innerWidth,
-      H = innerHeight,
-      pixelRatio = Math.max(
-        1,
-        Math.min(devicePixelRatio || 1, 2, Math.sqrt(3400000 / (W * H))),
-      )
-    camera.aspect = W / H
-    camera.updateProjectionMatrix()
-    renderer.setPixelRatio(pixelRatio)
-    renderer.setSize(W, H)
-    lights.lightUniforms.uPixelRatio.value = pixelRatio
-    earth.setPixelRatio(pixelRatio)
-    nav.resize(W, H)
-    overlay.resize(W, H)
-  }
   function sync(state: HUDState) {
     return lights.sync(
       { cnColors: state.cnColors, spotlight: state.spotlight, selectedIdx: state.selected?.idx ?? -1 },
@@ -66,6 +55,53 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     )
   }
   let candidates = sync(store.getState())
+
+  function rebuild() {
+    gestureController.abort()
+    overlay.dispose()
+    lights.dispose()
+    labelsLayer.replaceChildren()
+
+    const prevSelected = store.getState().selected
+    if (prevSelected) {
+      const rebound = data.stocks.find((s) => s.key === prevSelected.key) ?? null
+      if (rebound !== prevSelected) store.setState({ selected: rebound })
+    }
+
+    lights = createLights(scene, data)
+    lights.lightUniforms.uPixelRatio.value = pixelRatio
+    overlay = createLabels(camera, labelsLayer, data, lights, nav, elements)
+    overlay.resize(width, height)
+    gestureController = new AbortController()
+    bindGestures(
+      [renderer.domElement, labelsLayer],
+      store,
+      nav,
+      lights,
+      data.stocks,
+      overlay.project,
+      gestureController.signal,
+    )
+    candidates = sync(store.getState())
+  }
+
+  function resize() {
+    width = innerWidth
+    height = innerHeight
+    pixelRatio = Math.max(
+      1,
+      Math.min(devicePixelRatio || 1, 2, Math.sqrt(3400000 / (width * height))),
+    )
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(pixelRatio)
+    renderer.setSize(width, height)
+    lights.lightUniforms.uPixelRatio.value = pixelRatio
+    earth.setPixelRatio(pixelRatio)
+    nav.resize(width, height)
+    overlay.resize(width, height)
+  }
+
   const unsubscribe = store.subscribe((state, prev) => {
     if (
       state.selected !== prev.selected ||
@@ -76,6 +112,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
       candidates = sync(state)
     }
   })
+
   let prev = performance.now(),
     visualTime = 0,
     frame = 0
@@ -95,10 +132,13 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
   resize()
   window.addEventListener('resize', resize, { signal })
   frame = requestAnimationFrame(animate)
+
   function dispose() {
     cancelAnimationFrame(frame)
     controller.abort()
+    gestureController.abort()
     overlay.dispose()
+    lights.dispose()
     unsubscribe()
     const textures = new Set<THREE.Texture>([earth.texture])
     const geometries = new Set<THREE.BufferGeometry>()
@@ -124,5 +164,5 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     renderer.domElement.remove()
     labelsLayer.replaceChildren()
   }
-  return { nav, dispose }
+  return { nav, rebuild, dispose }
 }

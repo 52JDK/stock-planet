@@ -15,6 +15,8 @@ export function createLights(
   scene: THREE.Scene,
   { markets, cities, stocks: ALL_STOCKS, landmarks }: Universe,
 ) {
+  const group = new THREE.Group()
+  scene.add(group)
   const TOTAL_STOCKS = ALL_STOCKS.length
   function createSoftRadialTex(innerHex: string, outerHex: string) {
     const c = document.createElement('canvas')
@@ -51,7 +53,7 @@ export function createLights(
     )
     haze.position.copy(c.pos)
     haze.quaternion.setFromUnitVectors(new V(0, 0, 1), c.pos.clone().normalize())
-    scene.add(haze)
+    group.add(haze)
     return haze
   })
   const lightPos = new Float32Array(TOTAL_STOCKS * 3)
@@ -100,7 +102,8 @@ export function createLights(
   })
 
   const lightsPoints = new THREE.Points(lightsGeo, lightsMat)
-  scene.add(lightsPoints)
+  lightsPoints.visible = TOTAL_STOCKS > 0
+  group.add(lightsPoints)
   function createBeamMat(hexColor: number) {
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -115,7 +118,7 @@ export function createLights(
       side: THREE.DoubleSide,
     })
   }
-  const updateRoutes = createRoutes(scene, markets, cyanPulseTex)
+  const updateRoutes = createRoutes(group, markets, cyanPulseTex)
   function makeMark(stk: Stock) {
     const holder = new THREE.Group(),
       scale = max(0.25, stk.m.scale),
@@ -138,7 +141,7 @@ export function createLights(
     ring.position.y = 0.05
     ring.rotation.x = -PI / 2
     holder.add(beam, ring)
-    scene.add(holder)
+    group.add(holder)
     holder.visible = false
     holder.position.copy(stk.pos)
     holder.quaternion.setFromUnitVectors(upVec, stk.normal)
@@ -157,16 +160,16 @@ export function createLights(
     for (const m of markets) {
       const quoted = m.stocks.filter((s) => !s.missing)
       const sample = quoted.length ? quoted : m.stocks
-      m.pct = sample.reduce((sum, s) => sum + s.pct, 0) / sample.length
+      m.pct = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
       m.show = m.stocks.some((s) => matchesSpotlight(s, state))
     }
     for (const [index, c] of cities.entries()) {
       const quoted = c.items.filter((s) => !s.missing)
       const sample = quoted.length ? quoted : c.items
-      const v = sample.reduce((sum, s) => sum + s.pct, 0) / sample.length
+      const v = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
       hazes[index].material.color.copy(direction(v))
-      const strength = state.spotlight === 'all' ? 0.24 + min(0.28, abs(v) * 0.11) : 0.04
-      hazes[index].userData.strength = observed ? strength * 0.5 : strength
+      const base = sample.length ? (state.spotlight === 'all' ? 0.24 + min(0.28, abs(v) * 0.11) : 0.04) : 0
+      hazes[index].userData.strength = observed ? base * 0.5 : base
     }
     for (const s of ALL_STOCKS) {
       const i = s.idx,
@@ -211,5 +214,27 @@ export function createLights(
       if (haze.visible) haze.material.opacity = haze.userData.strength * fade
     }
   }
-  return { sync, markers, marks, lightUniforms, updateRoutes, animate }
+  function dispose() {
+    const geometries = new Set<THREE.BufferGeometry>()
+    const materials = new Set<THREE.Material>()
+    group.traverse((o) => {
+      if (
+        o instanceof THREE.Mesh ||
+        o instanceof THREE.Points ||
+        o instanceof THREE.Sprite ||
+        o instanceof THREE.Line
+      ) {
+        geometries.add(o.geometry)
+        for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+          materials.add(material)
+        }
+      }
+    })
+    geometries.forEach((g) => g.dispose())
+    materials.forEach((m) => m.dispose())
+    cityHazeTex.dispose()
+    cyanPulseTex.dispose()
+    scene.remove(group)
+  }
+  return { sync, markers, marks, lightUniforms, updateRoutes, animate, dispose }
 }
