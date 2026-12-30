@@ -26,13 +26,19 @@ it('深空流星、绕地月球与高轨反光在全景下正常更新，并在�
     })
     expect(meteorMesh).toBeDefined()
     expect(flarePoints).toBeDefined()
-    expect(meshes.length).toBeGreaterThanOrEqual(3)
+    expect(meshes.length).toBeGreaterThanOrEqual(4)
+    const celestialMeshes = meshes.filter((m) => m !== meteorMesh)
 
-    // Advance past initial meteor cooldown (~2.4s) in panoramic mode.
+    // Default panoramic orbit (deepSpace = 0) keeps Moon and Sun hidden so the globe stays uncluttered.
+    events.update(camera, 0.05, 1, 1, false, 0)
+    expect(celestialMeshes.every((m) => !m.visible)).toBe(true)
+
+    // Advance past initial meteor cooldown (~2.4s) in deep-space orbit: Moon, Sun, and meteors appear.
     for (let i = 0; i < 60; i++) {
       events.update(camera, 0.05, 1, 1, false, 0.5)
     }
     expect(meteorMesh!.visible).toBe(true)
+    expect(celestialMeshes.every((m) => m.visible)).toBe(true)
     const alphaAttr = meteorMesh!.geometry.getAttribute('aAlpha')
     const maxAlpha = Math.max(...Array.from(alphaAttr.array as Float32Array))
     expect(maxAlpha).toBeGreaterThan(0)

@@ -41,15 +41,19 @@ void main() {
   col += vec3(.045, .085, .125) * pow(edge, 3.8) * farView;
   vec3 horizon = vec3(.042, .60, .94) * (.98 * rim + .085 * pow(edge, 4.4));
   float h = 135. * (1. - sqrt(max(0., 1. - facing * facing)));
-  // Deep obsidian night globe so the backlit sunrise, electric-blue limb, and red/green
-  // stock lights pop cleanly with filmic highlight roll-off.
-  float nightKey = smoothstep(-.55, .95, dot(screen, normalize(vec3(.66, .66, .35))));
-  vec3 night = vec3(.005, .009, .018);
-  night += vec3(.028, .042, .060) * (.36 + .64 * nightKey) * mask.r;
-  night += vec3(.022, .040, .064) * (.42 + .58 * nightKey) * mask.g;
-  // Subtle warm champagne-bronze graze on continents facing the upper-right sunrise.
-  night += vec3(.020, .013, .007) * pow(nightKey, 2.4) * (mask.r * .70 + mask.g * .45);
-  vec3 orbitColor = acesFilm(night + daylight + orbitalLight(direction, h, false));
+
+  // Deep obsidian-midnight ocean with crisp, clearly legible continents and coastlines
+  // so world geography reads effortlessly while red/green stock lights remain the focal point.
+  float nightKey = smoothstep(-.75, .95, dot(screen, normalize(vec3(.58, .66, .48))));
+  vec3 night = vec3(.006, .012, .024);
+  night += vec3(.036, .052, .076) * (.52 + .48 * nightKey) * mask.r;
+  float orbitCoast = 1. - smoothstep(.0, max(.12, fwidth(mask.r) * 1.6), abs(mask.r - .5));
+  night += vec3(.048, .088, .136) * (.48 + .52 * nightKey) * max(mask.g * .85, orbitCoast * .72);
+
+  // Match atmosphereFragment's exponential highlight roll-off so the limb seam stays razor-crisp
+  // and sunlit crescent hits pure luminous white without ACES grey-compression.
+  vec3 orbitHdr = night + daylight + orbitalLight(direction, h, false);
+  vec3 orbitColor = 1.0 - exp(-orbitHdr * 1.15);
   vec3 mapped = mix(acesFilm((col + horizon + daylight) * 1.08), orbitColor, orbit);
   mapped += screenDither(gl_FragCoord.xy) / 255.;
   gl_FragColor = vec4(clamp(mapped, 0., 1.), 1.);

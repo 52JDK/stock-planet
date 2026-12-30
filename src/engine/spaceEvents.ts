@@ -123,6 +123,92 @@ void main() {
 }
 `
 
+const sunVertex = `
+varying vec3 vNormal;
+varying vec3 vLocal;
+varying vec3 vViewDir;
+void main() {
+  vLocal = normalize(position);
+  vNormal = normalize(normalMatrix * normal);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vViewDir = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}
+`
+
+const sunFragment = `
+varying vec3 vNormal;
+varying vec3 vLocal;
+varying vec3 vViewDir;
+uniform float uOpacity;
+uniform float uTime;
+
+float hash3(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+float noise3(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x),
+        mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x),
+        mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z
+  );
+}
+
+float fbm(vec3 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    v += a * noise3(p);
+    p = p * 2.05 + vec3(13.7, 7.3, 19.1);
+    a *= 0.5;
+  }
+  return v;
+}
+
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 v = normalize(vViewDir);
+  float facing = clamp(dot(n, v), 0.0, 1.0);
+
+  // Slowly churning 3D solar granulation + active convection filaments.
+  vec3 drift = vec3(uTime * 0.055, -uTime * 0.032, uTime * 0.041);
+  float warp = fbm(vLocal * 3.4 + drift);
+  float gran = fbm(vLocal * 8.2 + vec3(warp * 1.45) - drift * 0.7);
+  float fine = noise3(vLocal * 22.0 + drift * 1.6);
+  float plasma = clamp(gran * 0.72 + fine * 0.28, 0.0, 1.0);
+
+  // Subtle dark active sunspot pores & bright magnetic faculae.
+  float spots = smoothstep(0.24, 0.34, warp) * 0.22 + 0.78;
+  float faculae = smoothstep(0.68, 0.88, plasma) * (1.0 - facing * 0.55);
+
+  // Physical solar limb darkening: incandescent ivory-gold center -> rich plasma gold -> fiery orange rim.
+  float limb = pow(facing, 0.58);
+  vec3 deepEdge = vec3(0.96, 0.30, 0.03);
+  vec3 midGold = vec3(1.0, 0.66, 0.14);
+  vec3 hotCore = vec3(1.0, 0.94, 0.72);
+  vec3 whiteHot = vec3(1.0, 0.99, 0.93);
+
+  vec3 col = mix(deepEdge, midGold, smoothstep(0.0, 0.54, limb));
+  col = mix(col, hotCore, smoothstep(0.38, 0.94, limb));
+  col *= (0.76 + 0.44 * plasma) * spots;
+  col += whiteHot * (0.20 * pow(facing, 2.2) + 0.34 * faculae);
+
+  // Blazing golden-orange chromosphere rim fusing seamlessly into the surrounding corona.
+  float chromo = pow(1.0 - facing, 3.2);
+  col += vec3(1.0, 0.64, 0.20) * chromo * 0.85;
+
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), uOpacity);
+}
+`
+
 const coronaVertex = `
 varying vec2 vUv;
 void main() {
@@ -134,17 +220,65 @@ void main() {
 const coronaFragment = `
 varying vec2 vUv;
 uniform float uOpacity;
+uniform float uTime;
+
+float hash1(float n) {
+  return fract(sin(n) * 43758.5453123);
+}
+
+float angleNoise(float a, float scale) {
+  float x = a * scale;
+  float i = floor(x);
+  float f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(hash1(mod(i, scale)), hash1(mod(i + 1.0, scale)), f);
+}
+
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float d = length(p);
   if (d > 1.0) discard;
-  float core = exp(-d * d * 26.0);
-  float halo = exp(-d * 4.2) * 0.52;
-  float rays = exp(-abs(p.y) * 18.0) * exp(-abs(p.x) * 2.4) * 0.34
-             + exp(-abs(p.x) * 18.0) * exp(-abs(p.y) * 3.0) * 0.22;
-  float energy = (core + halo + rays) * uOpacity;
-  vec3 col = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.96, 0.88), clamp(core * 1.2, 0.0, 1.0));
-  gl_FragColor = vec4(col * energy, clamp(energy, 0.0, 1.0));
+
+  // Apparent disc radius tucked snugly inside sunMesh (44 / 390 ~= 0.1128) for a seamless chromosphere handoff.
+  const float rDisc = 0.106;
+  float dr = max(0.0, d - rDisc);
+  float ang = atan(p.y, p.x);
+
+  // Animated wispy solar corona streamers (periodic in 2*PI so zero seam).
+  float phase = ang / 6.2831853 + 0.5;
+  float s1 = angleNoise(phase + uTime * 0.004, 14.0);
+  float s2 = angleNoise(phase - uTime * 0.006, 29.0);
+  float s3 = angleNoise(phase + uTime * 0.009, 54.0);
+  float streamers = 0.52 + 0.48 * (s1 * 0.5 + s2 * 0.32 + s3 * 0.18);
+
+  // Multi-tier solar atmosphere: blazing golden-white inner chromosphere -> silky corona streamers -> soft amber veil.
+  float innerRing = exp(-dr * 24.0) * 1.35;
+  float midCorona = exp(-dr * 7.6) * (0.56 + 0.48 * streamers);
+  float outerVeil = exp(-dr * 2.9) * (0.15 + 0.13 * s1);
+
+  // Refined astronomical optical diffraction spikes (diagonal + subtle anamorphic horizontal glint).
+  vec2 rDiag1 = vec2(0.86603, 0.50000);
+  vec2 rDiag2 = vec2(-0.50000, 0.86603);
+  float spike1 = exp(-abs(dot(p, vec2(-rDiag1.y, rDiag1.x))) * 52.0) * exp(-d * 3.4) * 0.30;
+  float spike2 = exp(-abs(dot(p, vec2(-rDiag2.y, rDiag2.x))) * 58.0) * exp(-d * 4.2) * 0.18;
+  float anamorphic = exp(-abs(p.y) * 44.0) * exp(-abs(p.x) * 2.4) * 0.26;
+
+  // Smooth circular outer boundary so the billboard edge never clips.
+  float edgeFade = 1.0 - smoothstep(0.68, 1.0, d);
+
+  vec3 hotWhite = vec3(1.0, 0.95, 0.80);
+  vec3 warmGold = vec3(1.0, 0.70, 0.24);
+  vec3 deepAmber = vec3(1.0, 0.42, 0.08);
+
+  vec3 col = mix(warmGold, hotWhite, 0.65) * innerRing
+           + mix(deepAmber, warmGold, clamp(0.45 + 0.55 * streamers, 0.0, 1.0)) * midCorona
+           + deepAmber * outerVeil
+           + mix(warmGold, hotWhite, 0.62) * (spike1 + spike2 + anamorphic);
+
+  // Exponential highlight roll-off preserves blazing white inner corona + saturated golden outer wisps.
+  vec3 mapped = (1.0 - exp(-col * 1.15)) * edgeFade * uOpacity;
+  float alpha = clamp(max(mapped.r, max(mapped.g, mapped.b)), 0.0, 1.0);
+  gl_FragColor = vec4(mapped, alpha);
 }
 `
 
@@ -263,10 +397,26 @@ export function createSpaceEvents(scene: THREE.Scene) {
   moonMesh.visible = false
   scene.add(moonMesh)
 
-  // Distant solar corona in the 1-o'clock deep-space direction.
-  const coronaUniforms = { uOpacity: { value: 0 } }
+  // Real 3D solar photosphere + layered animated corona in the 1:30 deep-space direction.
+  const sunUniforms = { uOpacity: { value: 0 }, uTime: { value: 0 } }
+  const sunMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(44, 48, 36),
+    new THREE.ShaderMaterial({
+      uniforms: sunUniforms,
+      vertexShader: sunVertex,
+      fragmentShader: sunFragment,
+      transparent: true,
+      depthWrite: true,
+    }),
+  )
+  sunMesh.renderOrder = -1
+  sunMesh.frustumCulled = false
+  sunMesh.visible = false
+  scene.add(sunMesh)
+
+  const coronaUniforms = { uOpacity: { value: 0 }, uTime: { value: 0 } }
   const coronaMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, 420),
+    new THREE.PlaneGeometry(780, 780),
     new THREE.ShaderMaterial({
       uniforms: coronaUniforms,
       vertexShader: coronaVertex,
@@ -276,7 +426,7 @@ export function createSpaceEvents(scene: THREE.Scene) {
       blending: THREE.AdditiveBlending,
     }),
   )
-  coronaMesh.renderOrder = -1
+  coronaMesh.renderOrder = 0
   coronaMesh.frustumCulled = false
   coronaMesh.visible = false
   scene.add(coronaMesh)
@@ -286,6 +436,7 @@ export function createSpaceEvents(scene: THREE.Scene) {
   let satDuration = 3.6
   let satCooldown = 11
   let moonAngle = 0.62
+  let sunTime = 0
   const satAxis = new THREE.Vector3(0.32, 0.91, 0.26).normalize()
   const satStart = new THREE.Vector3(1, 0, 0)
   const satOrbitRadius = R + 24
@@ -367,10 +518,11 @@ export function createSpaceEvents(scene: THREE.Scene) {
     calm: boolean,
     deepSpace = 0,
   ) {
-    // Update orbiting Moon and distant Sun corona (visible in orbit & deep space even when calm).
-    const bodyAlpha = orbit * (0.55 + 0.45 * deepSpace)
-    moonMesh.visible = bodyAlpha > 0.04
-    if (moonMesh.visible) {
+    // Reveal orbiting Moon and 3D Sun together only in deep-space orbit so default panoramic view stays uncluttered.
+    const celestialAlpha = orbit * Math.min(1, deepSpace * 1.18)
+    const showCelestial = celestialAlpha > 0.02
+    moonMesh.visible = showCelestial
+    if (showCelestial) {
       if (!calm) moonAngle += dt * 0.022
       const moonOrbitR = 355
       moonMesh.position.set(
@@ -379,22 +531,30 @@ export function createSpaceEvents(scene: THREE.Scene) {
         Math.sin(moonAngle) * moonOrbitR,
       )
       moonMesh.rotation.y = moonAngle * 0.5
-      moonUniforms.uOpacity.value = Math.min(1, bodyAlpha * 1.15)
+      moonUniforms.uOpacity.value = celestialAlpha
     }
 
-    const coronaAlpha = orbit * deepSpace * 0.45
-    coronaMesh.visible = coronaAlpha > 0.03
-    if (coronaMesh.visible) {
+    sunMesh.visible = showCelestial
+    coronaMesh.visible = showCelestial
+    if (showCelestial) {
+      if (!calm) sunTime += dt
       camera.getWorldDirection(forward).normalize()
       right.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize()
       up.set(0, 1, 0).applyQuaternion(camera.quaternion).normalize()
-      coronaMesh.position
+      sunMesh.position
         .copy(camera.position)
-        .addScaledVector(forward, 1750)
-        .addScaledVector(right, 520)
-        .addScaledVector(up, 420)
-      coronaMesh.quaternion.copy(camera.quaternion)
-      coronaUniforms.uOpacity.value = coronaAlpha
+        .addScaledVector(forward, 1680)
+        .addScaledVector(right, 510)
+        .addScaledVector(up, 380)
+      sunMesh.rotation.y = sunTime * 0.035
+      sunUniforms.uOpacity.value = celestialAlpha
+      sunUniforms.uTime.value = sunTime
+
+      coronaMesh.position.copy(sunMesh.position)
+      coronaMesh.up.copy(up)
+      coronaMesh.lookAt(camera.position)
+      coronaUniforms.uOpacity.value = celestialAlpha
+      coronaUniforms.uTime.value = sunTime
     }
 
     const visibility = calm ? 0 : farView * (0.35 + 0.65 * orbit)

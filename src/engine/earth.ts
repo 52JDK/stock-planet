@@ -112,7 +112,7 @@ export function createEarth(scene: THREE.Scene) {
   ctx.fillRect(0, 0, 4096, 2048)
   ctx.fillStyle = '#ff0000'
   ctx.strokeStyle = '#ffff00'
-  ctx.lineWidth = 1.6
+  ctx.lineWidth = 2.4
   // Unwrap at the antimeridian and repeat across the texture seam. Close the Antarctic cap at the pole.
   for (const poly of land) {
     const outline = new Path2D(),
@@ -158,7 +158,7 @@ export function createEarth(scene: THREE.Scene) {
     }),
   )
   add(
-    new THREE.SphereGeometry(R + 240, 96, 64),
+    new THREE.SphereGeometry(R + 110, 96, 64),
     new THREE.ShaderMaterial({
       uniforms: uniform,
       vertexShader: glslVertex,

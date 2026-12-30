@@ -13,104 +13,104 @@ float screenDither(vec2 coord) {
   return fract(52.9829189 * fract(dot(coord, vec2(0.06711056, 0.00583715)))) - 0.5;
 }
 
-// View-relative light matched to cinematic backlit orbital sunrise:
-// radiant warm gold-white crescent (12:00-3:15), electric ice-blue flanks,
-// dark obsidian shadow side, and smooth volumetric sunbeams emerging from behind the 1:15 limb.
+// View-relative backlit orbital sunrise inspired by TradingView's dark globe:
+// razor-sharp incandescent white-gold crescent (12:00-3:15), luminous sapphire-blue flanks,
+// whisper-dim dark side, and silky optical glare rays without muddy interior fog.
 // h is radial distance to the tangent ray, in world units, on either side.
 vec3 orbitalLight(vec2 direction, float h, bool outside) {
-  // Ray vertex sits near 1:15 (~51 deg); sunlit crescent centers near ~40 deg (12:00-3:15).
-  const vec2 source = vec2(.62932, .77715);
-  const vec2 arcCenter = vec2(.76604, .64279);
-  float alignment = dot(direction, source);
+  // Sunrise center near 1:40 (~43 deg); optical glare vertex slightly higher near 1:25 (~48 deg).
+  const vec2 arcCenter = vec2(.73135, .68200);
+  const vec2 source = vec2(.66913, .74314);
   float arcAlign = dot(direction, arcCenter);
+  float alignment = dot(direction, source);
 
-  float blueArc = smoothstep(-.72, .58, arcAlign);
-  // Peaks cleanly along the 9:30-11:45 and 3:20-5:30 flanks right where the warm crescent hands off.
-  float flankBlue = smoothstep(-.82, .22, arcAlign) * (1. - .68 * smoothstep(.46, .88, arcAlign));
+  // Clean angular zones:
+  // - litMask lifts the sunlit hemisphere while keeping a continuous cool-blue rim on the 7:30 dark side
+  // - flankBlue peaks vividly along 9:30-11:45 and 3:15-5:30 right where the warm crescent hands off
+  // - warmCrescent concentrates saturated gold-white along 12:00-3:15
+  float litMask = smoothstep(-.95, .32, arcAlign);
+  float flankBlue = (.18 + .82 * smoothstep(-.98, .12, arcAlign)) * (1. - .86 * smoothstep(.38, .78, arcAlign));
   float warmCrescent = smoothstep(.34, .82, arcAlign);
-  float warmWide = pow(max(0., arcAlign), 2.1);
-  float hotCore = pow(max(0., alignment), 6.5);
+  float warmCore = pow(max(0., arcAlign), 2.8);
+  float sunPeak = pow(max(0., alignment), 6.5);
 
-  vec3 electricBlue = vec3(.20, .60, 1.0);
-  vec3 paleCyan = vec3(.66, .89, 1.0);
-  vec3 warmGold = vec3(1.0, .76, .42);
-  vec3 softAmber = vec3(.86, .52, .24);
-  vec3 whiteHot = vec3(1.0, .97, .89);
-  vec3 rayPearl = vec3(1.0, .89, .75);
+  vec3 sapphire = vec3(.14, .52, 1.0);
+  vec3 iceBlue = vec3(.68, .90, 1.0);
+  vec3 richGold = vec3(1.0, .56, .14);
+  vec3 warmGold = vec3(1.0, .72, .28);
+  vec3 pureWhite = vec3(1.0, .98, .92);
 
   if (outside) {
-    // Crisp electric-blue flanks handing off into the radiant warm gold-white crescent.
-    vec3 rimCol = mix(electricBlue, paleCyan, .35 + .45 * blueArc);
-    rimCol = mix(rimCol, warmGold, warmCrescent * .95);
-    rimCol = mix(rimCol, whiteHot, clamp(warmCrescent * .72 + hotCore * .55, 0., 1.));
+    // Razor-sharp incandescent limb line: continuous cool-blue dark side -> electric flanks -> pure white-gold.
+    vec3 rimCol = mix(sapphire, iceBlue, .44 + .48 * litMask);
+    rimCol = mix(rimCol, warmGold, warmCrescent);
+    rimCol = mix(rimCol, pureWhite, clamp(warmCrescent * .68 + sunPeak * .60, 0., 1.));
 
-    float tight = (.075 + .82 * blueArc + 1.55 * warmCrescent + .65 * hotCore)
-                * exp(-h / (.52 + .28 * blueArc + .65 * warmCrescent));
-    // Rich electric-blue atmospheric aura on the flanks + subtle dark-side fade.
-    float midBlue = (.018 + .32 * flankBlue) * exp(-h / (4.2 + 2.2 * blueArc));
-    vec3 halo = rimCol * tight + electricBlue * midBlue;
+    // High-energy crisp horizon edge with an unbroken cool-blue baseline at 7:30.
+    float tight = (.26 + .96 * litMask + 2.55 * warmCrescent + 1.35 * sunPeak)
+                * exp(-h / (.42 + .18 * litMask + .52 * warmCrescent));
 
-    // Warm golden-peach atmospheric aura hugging the 12:00-3:15 crescent and diffusing into twilight.
-    halo += warmGold * (.42 * warmCrescent + .11 * warmWide) * exp(-h / 2.8);
-    halo += mix(softAmber, warmGold, .55) * (.115 * warmCrescent + .032 * warmWide) * exp(-h / 8.8);
+    // Luminous sapphire-blue atmospheric aura wrapping smoothly 360 deg (stronger on flanks, gentler on dark side).
+    float midBlue = (.045 + .43 * flankBlue) * exp(-h / (2.7 + 1.4 * litMask));
+    float softBlue = (.014 + .11 * flankBlue) * exp(-h / 7.8);
+    vec3 halo = rimCol * tight + sapphire * (midBlue + softBlue);
 
-    // Volumetric sunbeams emerging from slightly behind the limb (R=120) so rays never pinch
-    // to a sharp geometric triangle at h=0, dissolving organically through a soft solar haze.
+    // Rich, saturated golden-amber solar bloom tightly hugging the 12:00-3:15 crescent.
+    halo += warmGold * (.68 * warmCrescent + .24 * warmCore) * exp(-h / 2.3);
+    halo += richGold * (.24 * warmCrescent + .09 * warmCore) * exp(-h / 6.4);
+
+    // Delicate optical solar bloom & silky diffraction rays behind the 1:25 limb.
     vec2 limbPt = direction * (135. + h);
-    vec2 rayOrigin = source * 120.;
-    vec2 offset = limbPt - rayOrigin;
+    vec2 tangentPt = source * 135.;
+    float tangentDist = length(limbPt - tangentPt);
+
+    float solarBloom = exp(-tangentDist * .11) * .72 + exp(-tangentDist * .040) * .17;
+
+    vec2 offset = limbPt - source * 126.;
     float offLen = length(offset);
     vec2 offDir = offset / max(.001, offLen);
-    float distOut = max(0., offLen - 15.);
+    float distOut = max(0., offLen - 9.);
 
-    // Soft diffused solar haze around the 1:15 tangent point that melts the ray roots smoothly.
-    float tangentDist = length(limbPt - source * 135.);
-    float softHaze = exp(-tangentDist * .038) * .21 + exp(-tangentDist * .11) * .36;
-
-    // Ray 1 (~28 deg): long, silky diagonal beam stretching toward upper-right space.
-    vec2 ray1 = vec2(.88295, .46947);
+    // Primary silky diagonal flare (~30 deg)
+    vec2 ray1 = vec2(.86603, .50000);
     float d1 = max(0., dot(offDir, ray1));
-    float shaft1 = (pow(d1, 82.) * .185 + pow(d1, 22.) * .052) * exp(-distOut * .0112);
+    float shaft1 = (pow(d1, 130.) * .155 + pow(d1, 34.) * .030) * exp(-distOut * .019);
 
-    // Ray 2 (~76 deg): softer straight beam rising steeply toward the top edge.
-    vec2 ray2 = vec2(.24192, .97030);
+    // Secondary soft upward shimmer (~68 deg)
+    vec2 ray2 = vec2(.37461, .92718);
     float d2 = max(0., dot(offDir, ray2));
-    float shaft2 = (pow(d2, 95.) * .105 + pow(d2, 26.) * .030) * exp(-distOut * .0142);
+    float shaft2 = (pow(d2, 155.) * .072 + pow(d2, 42.) * .015) * exp(-distOut * .026);
 
-    // Ray 3 (~46 deg): subtle micro-streak keeping clear dark space in the V-gap.
-    vec2 ray3 = vec2(.69466, .71934);
-    float shaft3 = pow(max(0., dot(offDir, ray3)), 220.) * .040 * exp(-distOut * .019);
+    // Fine central streak (~48 deg)
+    float d3 = max(0., dot(offDir, source));
+    float shaft3 = pow(d3, 185.) * .062 * exp(-distOut * .024);
 
-    // Ray 4 (~11 deg): gentle lower-right horizon flare.
-    vec2 ray4 = vec2(.98163, .19081);
-    float shaft4 = pow(max(0., dot(offDir, ray4)), 85.) * .052 * exp(-distOut * .017);
+    // Gentle warm diffuse veil right behind the sunrise peak
+    float softFan = pow(max(0., dot(offDir, normalize(vec2(.72, .69)))), 8.5)
+                  * .036 * exp(-distOut * .030);
 
-    float rayMask = smoothstep(.08, .56, alignment);
-    vec3 beams = rayPearl * (shaft1 + shaft2 + shaft3 + shaft4)
-               + mix(warmGold, whiteHot, .55) * softHaze;
-    halo += beams * rayMask;
+    float rayMask = smoothstep(.16, .66, alignment);
+    vec3 glareCol = mix(warmGold, pureWhite, .46);
+    halo += glareCol * (solarBloom + shaft1 + shaft2 + shaft3 + softFan) * rayMask;
 
-    return halo * (1. - smoothstep(185., 235., h));
+    return halo * (1. - smoothstep(74., 108., h));
   }
 
-  // Inside the globe: radiant warm gold-white crescent + understated velvety bronze bounce,
-  // vibrant electric-blue flanks, and an ultra-faint midnight hairline on the obsidian dark side.
-  float depth = sqrt(h);
-  vec3 edgeCol = mix(paleCyan, warmGold, warmCrescent * .95);
-  edgeCol = mix(edgeCol, whiteHot, clamp(warmCrescent * .74 + hotCore * .52, 0., 1.));
+  // Inside the globe: razor-sharp rim + saturated jewel-like edge glow ONLY.
+  // Fast decay keeps h > 8 pure obsidian so interior continents and stock lights stay crisp.
+  vec3 edgeCol = mix(iceBlue, warmGold, warmCrescent);
+  edgeCol = mix(edgeCol, pureWhite, clamp(warmCrescent * .70 + sunPeak * .58, 0., 1.));
 
-  // Luminous golden-white horizon band spanning 12:00-3:15 and tapering cleanly into blue flanks.
-  vec3 rim = edgeCol * (.09 + .88 * blueArc + 1.65 * warmCrescent + .78 * hotCore)
-           * exp(-h / (.25 + .18 * blueArc + .48 * warmCrescent));
+  vec3 rim = edgeCol * (.26 + 1.02 * litMask + 2.65 * warmCrescent + 1.40 * sunPeak)
+           * exp(-h / (.22 + .12 * litMask + .34 * warmCrescent));
 
-  // Vibrant electric-blue inner Fresnel on flanks (nearly zero on the dark anti-solar side).
-  vec3 blueWrap = electricBlue * (.045 + .52 * flankBlue) * exp(-1.18 * depth)
-                + vec3(.05, .16, .34) * (.02 + .22 * flankBlue) * exp(-h * .085);
+  // Crisp sapphire-blue Fresnel hug wrapping smoothly all around (peaks on flanks, remains legible on dark side).
+  vec3 blueWrap = sapphire * (.07 + .56 * flankBlue) * exp(-h * .46)
+                + vec3(.06, .22, .48) * (.025 + .18 * flankBlue) * exp(-h * .17);
 
-  // Warm gold-to-velvety-espresso inner scatter in the sunlit upper-right quadrant.
-  vec3 warmInner = warmGold * (.48 * warmCrescent) * exp(-h * .25)
-                 + softAmber * (.21 * warmCrescent + .095 * warmWide) * exp(-h * .072)
-                 + vec3(.28, .15, .075) * (.13 * warmWide + .055 * smoothstep(-.1, .9, arcAlign)) * exp(-h * .025);
+  // Rich golden-amber inner bounce strictly hugging the sunlit rim (never muddying the globe center).
+  vec3 warmWrap = warmGold * (.68 * warmCrescent + .22 * warmCore) * exp(-h * .42)
+                + richGold * (.24 * warmCrescent + .08 * warmCore) * exp(-h * .18);
 
-  return rim + blueWrap + warmInner;
+  return rim + blueWrap + warmWrap;
 }
