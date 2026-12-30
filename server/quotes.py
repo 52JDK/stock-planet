@@ -229,23 +229,57 @@ def market_open(market_id: str) -> bool:
     return False
 
 
+def last_close_timestamp(market_id: str) -> float | None:
+    """Return the UTC epoch timestamp of the most recent completed session close."""
+    codes = CALENDARS.get(market_id)
+    if not codes:
+        return None
+    try:
+        import pandas as pd
+
+        moment = pd.Timestamp(datetime.now(timezone.utc))
+    except Exception:
+        return None
+    latest_close: float | None = None
+    for code in codes:
+        try:
+            schedule = _calendar(code).schedule
+            closes = schedule["close"]
+            finished = closes[closes <= moment]
+            if len(finished) == 0:
+                continue
+            ts = pd.Timestamp(finished.iloc[-1]).timestamp()
+            if latest_close is None or ts > latest_close:
+                latest_close = ts
+        except Exception:
+            continue
+    return latest_close
+
+
 def open_markets() -> list[str]:
     return [market_id for market_id in CALENDARS if market_open(market_id)]
 
 
+def _pick(item: dict, *keys: str):
+    for key in keys:
+        if key in item and item[key] is not None:
+            return item[key]
+    return None
+
+
 def fetch_cn() -> list[dict]:
-    frame = ak.stock_zh_a_spot()
+    fn = getattr(ak, "stock_zh_a_spot_sina", None) or ak.stock_zh_a_spot
+    frame = fn()
     rows: list[dict] = []
-    frame = frame.loc[:, ["代码", "名称", "最新价", "涨跌幅", "成交额"]]
     for item in frame.to_dict("records"):
-        code = str(item.get("代码", ""))
+        code = str(_pick(item, "代码", "symbol") or "")
         for prefix in ("sh", "sz", "bj", "SH", "SZ", "BJ"):
             if code.startswith(prefix):
                 code = code[len(prefix) :]
                 break
-        price = item.get("最新价")
-        pct = item.get("涨跌幅")
-        amount = item.get("成交额")
+        price = _pick(item, "最新价", "trade", "price")
+        pct = _pick(item, "涨跌幅", "changepercent", "pct")
+        amount = _pick(item, "成交额", "amount")
         if not code.isdigit() or len(code) != 6 or not finite(price) or not finite(pct):
             continue
         price_val = float(price)
@@ -254,7 +288,7 @@ def fetch_cn() -> list[dict]:
         rows.append(
             {
                 "code": code,
-                "name": str(item.get("名称", code)).strip(),
+                "name": str(_pick(item, "名称", "name") or code).strip(),
                 "price": round(price_val, 3),
                 "pct": round(float(pct), 2),
                 "turnover": round(max(0.0, float(amount)) / 1e8, 2) if finite(amount) else 0.0,
@@ -280,20 +314,21 @@ def normalize_hk_code(raw: str) -> str:
 
 
 def fetch_hk_sina() -> list[dict]:
-    frame = ak.stock_hk_spot()
+    fn = getattr(ak, "stock_hk_spot_sina", None) or ak.stock_hk_spot
+    frame = fn()
     rows: list[dict] = []
     for item in frame.to_dict("records"):
-        raw_code = str(item.get("代码", "")).strip()
-        price = item.get("最新价")
-        pct = item.get("涨跌幅")
-        amount = item.get("成交额")
-        volume = item.get("成交量")
+        raw_code = str(_pick(item, "代码", "symbol") or "").strip()
+        price = _pick(item, "最新价", "lasttrade", "price")
+        pct = _pick(item, "涨跌幅", "changepercent", "pct")
+        amount = _pick(item, "成交额", "amount")
+        volume = _pick(item, "成交量", "volume")
         if not raw_code or not finite(price) or not finite(pct):
             continue
         price_val = float(price)
         if price_val <= 0:
             continue
-        name = str(item.get("中文名称") or item.get("英文名称") or raw_code).strip()
+        name = str(_pick(item, "中文名称", "名称", "英文名称", "name") or raw_code).strip()
         if finite(amount) and float(amount) > 0:
             turnover = float(amount) / 1e8
         elif finite(volume) and float(volume) > 0:
@@ -622,13 +657,20 @@ def select_due_markets(
         is_open = mid in currently_open
         interval = TIER_INTERVALS[cfg["tier"]]["open" if is_open else "closed"]
         age = (now_ts - last_upd) if last_upd is not None else float("inf")
-        if age < interval:
+        needs_post_close = False
+        if not is_open and last_upd is not None:
+            close_ts = last_close_timestamp(mid)
+            # If the latest stored quote was captured before the market's most recent
+            # session close, force one post-close refresh to capture final closing prices.
+            if close_ts is not None and now_ts >= close_ts + 120 and last_upd < close_ts + 120:
+                needs_post_close = True
+        if not needs_post_close and age < interval:
             continue
         if last_att is not None and now_ts - last_att < 120:
             continue
 
         entry = (tier_rank[cfg["tier"]], -age, mid)
-        if is_open:
+        if is_open or needs_post_close:
             due_open.append(entry)
         else:
             due_idle.append(entry)
