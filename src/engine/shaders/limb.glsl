@@ -18,30 +18,27 @@ float screenDither(vec2 coord) {
 vec3 orbitalLight(vec2 direction, float h, bool outside) {
   vec2 source = vec2(.61566, .78801);
   float facingSun = dot(direction, source);
-  float dawn = smoothstep(.46, .95, facingSun);
+  float dawn = smoothstep(.88, .997, facingSun);
   float exposure = smoothstep(-.46, .92, facingSun);
-  float core = exp(-h / (.30 + .34 * exposure + 1.45 * dawn));
-  float scatter = exp(-h / (2.35 + 1.95 * exposure + 1.85 * dawn));
-  float haze = exp(-h / (9.2 + 9.0 * dawn));
-  vec3 ice = vec3(.24, .58, 1.0);
-  vec3 deepBlue = vec3(.08, .28, .72);
-  vec3 amber = vec3(1.0, .68, .34);
+  float core = exp(-h / (.24 + .27 * exposure + .42 * dawn));
+  float scatter = exp(-h / (1.35 + 1.2 * exposure + .5 * dawn));
+  float haze = exp(-h / (6.5 + 4. * dawn));
+  vec3 ice = vec3(.35, .66, .92);
+  vec3 deepBlue = vec3(.12, .30, .54);
+  vec3 amber = vec3(1.0, .78, .53);
   vec3 tint = mix(ice, amber, dawn);
   vec3 white = mix(vec3(.74, .89, 1.0), vec3(1.0, .95, .86), dawn);
-  vec3 light = white * core * (.12 + .88 * exposure + .72 * dawn);
-  light += tint * scatter * (.10 + .52 * exposure + .22 * dawn);
-  light += mix(deepBlue, tint, .58 + .32 * dawn) * haze * (.048 + .15 * exposure + .11 * dawn);
+  vec3 light = white * core * (.065 + .51 * exposure + .65 * dawn);
+  light += tint * scatter * (.07 + .32 * exposure + .16 * dawn);
+  light += mix(deepBlue, tint, .45 + .38 * dawn) * haze * (.025 + .10 * exposure + .06 * dawn);
   if (outside) {
     // Diffuse diamond-ring crown with two soft anamorphic shafts from the 1-o'clock sunrise.
     vec2 offset = direction * (135. + h) - source * 135.;
-    float glare = exp(-length(offset) * .052);
+    float glare = exp(-length(offset) * .068);
     float rays = exp(-abs(dot(offset, vec2(.44, -.898))) * .40)
                + .56 * exp(-abs(dot(offset, vec2(.977, -.213))) * .54);
-    light += vec3(1.0, .79, .50) * glare * (.32 + .34 * rays);
+    light += vec3(1.0, .85, .66) * glare * (.29 + .32 * rays);
     light *= 1. - smoothstep(30., 51., h);
-  } else {
-    // Warm inner atmospheric bleed wrapping into the sunlit curvature.
-    light += mix(vec3(.045, .13, .28), vec3(.20, .12, .065), dawn) * (0.28 + 0.72 * exposure) * exp(-h * .028);
   }
   return light;
 }

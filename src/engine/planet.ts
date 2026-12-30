@@ -161,7 +161,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     overlay.dispose()
     lights.dispose()
     unsubscribe()
-    const textures = new Set<THREE.Texture>([earth.texture])
+    const textures = new Set<THREE.Texture>(earth.textures)
     const geometries = new Set<THREE.BufferGeometry>()
     const materials = new Set<THREE.Material>()
     scene.traverse((o) => {

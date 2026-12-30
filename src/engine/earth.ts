@@ -7,6 +7,7 @@ import starFragment from './shaders/starFragment.glsl?raw'
 import * as THREE from 'three'
 import { R, ll, hash, smooth } from './geo'
 import land from './land-110m.json'
+import reliefUrl from './relief.webp'
 import { createSpaceEvents } from './spaceEvents'
 const { sin, cos, PI, abs, exp } = Math
 export function createEarth(scene: THREE.Scene) {
@@ -140,8 +141,16 @@ export function createEarth(scene: THREE.Scene) {
   ctx.resetTransform()
   const masks = new THREE.CanvasTexture(atlas)
   masks.wrapS = THREE.RepeatWrapping
+  // Natural Earth hillshade is scalar data. Leave it in NoColorSpace.
+  const reliefReady = { value: 0 }
+  const relief = new THREE.TextureLoader().load(reliefUrl, () => {
+    reliefReady.value = 1
+  })
+  relief.wrapS = THREE.RepeatWrapping
   const uniform = {
     mapData: { value: masks },
+    relief: { value: relief },
+    reliefReady,
     farView: { value: 0 },
     orbit: { value: 0 },
     overhead: { value: 0 },
@@ -212,5 +221,5 @@ export function createEarth(scene: THREE.Scene) {
     uniform.day.value += (Number(daylight) - uniform.day.value) * (1 - exp(-dt * 4))
     return uniform.farView.value
   }
-  return { update, setPixelRatio, texture: masks }
+  return { update, setPixelRatio, textures: [masks, relief] }
 }

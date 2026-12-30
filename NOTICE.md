@@ -36,6 +36,10 @@ the project license.
   datasets. The processed coastline is bundled in `src/engine/land-110m.json`.
   See [NOTICE](./public/NOTICE.txt) for the retained notices for Three.js,
   world-atlas and Tailwind CSS.
+- [Natural Earth shaded relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/)
+  is public-domain terrain data derived from SRTM Plus. The bundled
+  `src/engine/relief.webp` is a 4096 × 2048 grayscale conversion of
+  [SR_50M.tif](https://naturalearth.s3.amazonaws.com/50m_raster/SR_50M.zip).
 
 ## Project identity
 

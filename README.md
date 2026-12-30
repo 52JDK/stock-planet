@@ -132,7 +132,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 | 后端与存储 | Python 3.11+、SQLite（WAL 模式） |
 | 行情与日历库 | [AKShare](https://github.com/akfamily/akshare)（MIT）、[yfinance](https://github.com/ranaroussi/yfinance)（Apache-2.0）、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)（Apache-2.0） |
 | 构建与部署 | Vite、Vitest、pnpm、GitHub Pages + GitHub Actions |
-| 地图数据 | Natural Earth / world-atlas 110m 海岸线（保留原许可与署名） |
+| 地图数据 | Natural Earth / world-atlas 110m 海岸线、Natural Earth 50m 地形晕渲 |
 
 ## 致谢与数据来源
 
@@ -144,6 +144,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 | 海外行情与备用数据 | 通过 [yfinance](https://github.com/ranaroussi/yfinance) 查询 [Yahoo Finance](https://finance.yahoo.com/) 的价格、行业、市值与成交量，也用作 A 股和港股的备用来源 |
 | 交易日历 | [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars) 提供交易时段，供调度器判断开闭市与收盘后刷新时间 |
 | 地球与海岸线 | [Three.js](https://github.com/mrdoob/three.js) 负责 WebGL 渲染。[Natural Earth](https://www.naturalearthdata.com/) 和 [world-atlas](https://github.com/topojson/world-atlas) 提供 [110m 海岸线底图](./src/engine/land-110m.json) |
+| 地形阴影 | [Natural Earth 1:5000 万地形晕渲](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/) 用于表现山脉和高原。放大时逐渐减弱阴影，方便辨认个股 |
 | 界面与工具 | [React](https://github.com/facebook/react)、[Zustand](https://github.com/pmndrs/zustand)、[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)、[TypeScript](https://github.com/microsoft/TypeScript)、[Vite](https://github.com/vitejs/vite) 和 [Vitest](https://github.com/vitest-dev/vitest) |
 
 地球旋转与拖动体验参考了 [TradingView 的数据覆盖页面](https://www.tradingview.com/data-coverage/)，详见[交互设计记录](./docs/globe-interaction.md)。TradingView 不提供本项目的行情。
