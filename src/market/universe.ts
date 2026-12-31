@@ -355,6 +355,7 @@ function applyQuoteFields(
   stock.hqLat = quote.hqLat
   stock.live = true
   stock.missing = Boolean(quote.missing)
+  stock.retainedAt = quote.retainedAt
   stock.isWatch = watchSet.has(stock.key)
 }
 
@@ -485,6 +486,7 @@ export function syncUniverseFromSnapshot(
         isWatch: activeWatch.has(key),
         live: true,
         missing: Boolean(quote.missing),
+        retainedAt: quote.retainedAt,
       }
       if (isLandmark) landmarks.push(stock)
       city.items.push(stock)

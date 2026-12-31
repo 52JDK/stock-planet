@@ -112,7 +112,7 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 
 | Tier | Scope | Source | Target coverage | Refresh cadence (Open / Idle) |
 | --- | --- | --- | --- | --- |
-| **Tier 1 (Major — full)** | China A-shares (`CN`), US (`US`), Hong Kong (`HK`) | AKShare Sina spot + `yfinance` EquityQuery screener (auto-falls back to `yfinance` `SHH/SHZ` & `HKG` on overseas runners) | ~4,700–5,300 CN, ~4,200 US, ~2,500–2,800 HK | **5 min / 4 h** |
+| **Tier 1 (Major — full)** | China A-shares (`CN`), US (`US`), Hong Kong (`HK`) | AKShare Sina spot + `yfinance` EquityQuery screener (auto-falls back to `yfinance` `SHH/SHZ` & `HKG` on overseas runners) | ~4,700–5,300 CN, ~4,200 US, ~2,500–2,800 HK | **3 min in production (default 5 min) / 4 h** |
 | **Tier 2 (Developed)** | JP, IN, KR, TW, GB, EU, AU, DE, CA, CH, SG, BR (12 markets) | `yfinance` primary-exchange screener across 11 GICS sectors (filters foreign cross-listings & normalises `GBp→GBP`) | 150–500 stocks per market with real sectors | **15 min / 8 h** |
 | **Tier 3 (Regional)** | Remaining 21 markets across Europe, Americas, Asia & Middle East | `yfinance` screener + `global-universe.json` fallback | 60–150 stocks per market with real sectors | **30 min / 18 h** |
 | **Session calendars** | 32 exchange calendars | `exchange_calendars` | Live open/closed status | Drives refresh scheduling & overview badges |
@@ -136,17 +136,11 @@ Double-click [股票星球.html](./股票星球.html) in the repository root to 
 
 ## Deployment
 
-### Option 1: GitHub Pages + GitHub Actions (zero-server, live deployment)
+### Option 1 · GitHub Pages with a separate quote publisher
 
-[.github/workflows/deploy.yml](.github/workflows/deploy.yml) automatically builds and deploys to GitHub Pages (e.g. [https://52jdk.github.io/stock-planet/](https://52jdk.github.io/stock-planet/)):
+[The Pages workflow](.github/workflows/deploy.yml) runs on pushes to `main` or manual dispatch. It bundles a backup snapshot for first-load outages. The [publisher](ops/stock-planet.service) runs independently on the Hong Kong VM. Major markets become eligible for updates after 180 seconds during trading. Provider latency and fetch times can extend this interval.
 
-1. Set **Settings → Pages → Source** to **GitHub Actions**.
-2. On every push to `main` and every 30 minutes via `schedule`:
-   - Runs `pnpm typecheck`, `pnpm test`, and `pnpm build` with `VITE_SNAPSHOT_URL=./snapshot.json`;
-   - Runs `python -m unittest discover -s server` before restoring and persisting `server/market.db` via `actions/cache`.
-   - Runs `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4`. Each cycle covers due open markets, post-close updates, missing markets and up to four idle markets. Failed requests have a two-minute retry delay.
-   - Deploys `dist/` with `actions/deploy-pages` without bloating git history.
-3. You can also trigger a manual update anytime from **Actions → Deploy Stock Planet to GitHub Pages → Run workflow** (with optional `force_all`).
+`VITE_MARKET_FEED` points to https://quotes.52jdk.com. The browser downloads an initial snapshot and checks a manifest every 30 seconds. Only changed market files are fetched. The client retains the last complete revision if any download fails. Quotes retained from partial batches keep their original timestamps.
 
 ### Option 2: Self-hosted static frontend + long-lived quote server
 
@@ -186,7 +180,7 @@ Watchlist and motion preferences live in browser storage (separate for the file 
 ```text
 .
 ├── .github/workflows/
-│   └── deploy.yml           # GitHub Pages build + scheduled incremental sync workflow
+│   └── deploy.yml           # GitHub Pages build and deployment
 ├── server/                  # Python SQLite quote service & static exporter
 │   ├── db.py                # SQLite (WAL) persistence for quotes, sectors, and metadata
 │   ├── quotes.py            # Tiered fetchers, open/idle scheduler, HTTP API & --export CLI

@@ -112,7 +112,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 | 梯队 | 市场范围 | 数据来源 | 目标覆盖 | 刷新策略（开市 / 闭市闲时） |
 | --- | --- | --- | --- | --- |
-| **第一梯队（主流拉满）** | 中国 A 股（`CN`）、美国（`US`）、中国香港（`HK`） | AKShare 新浪全市场 + `yfinance` 筛选器（海外机房自动回退 `yfinance` `SHH/SHZ` 与 `HKG`） | A 股 ~4,700–5,300 只、美股 ~4,200 只、港股 ~2,500–2,800 只 | **5 分钟 / 4 小时** |
+| **第一梯队（主流拉满）** | 中国 A 股（`CN`）、美国（`US`）、中国香港（`HK`） | AKShare 新浪全市场 + `yfinance` 筛选器（海外机房自动回退 `yfinance` `SHH/SHZ` 与 `HKG`） | A 股 ~4,700–5,300 只、美股 ~4,200 只、港股 ~2,500–2,800 只 | **线上 3 分钟（默认 5 分钟）/ 4 小时** |
 | **第二梯队（主流市场）** | 日、印、韩、台、英、泛欧、澳、德、加、瑞、新、巴（12 个市场） | `yfinance` 按主交易所与 11 个 GICS 行业筛选（自动剔除外币跨上市并规范 `GBp→GBP`） | 每市场 150–500 只（自带真实行业） | **15 分钟 / 8 小时** |
 | **第三梯队（区域市场）** | 其余 21 个欧亚美洲与中东市场 | `yfinance` 筛选器 + `global-universe.json` 兜底 | 每市场 60–150 只（自带真实行业） | **30 分钟 / 18 小时** |
 | **开闭市日历** | 32 个交易所日历 | `exchange_calendars` | 区分开市中 / 已闭市 | 用于调度与市场概览展示 |
@@ -136,17 +136,13 @@ pnpm dev --host 127.0.0.1 --port 5186
 
 ## 部署
 
-### 方案一：GitHub Pages + GitHub Actions 自动部署（零服务器，当前线上方案）
+### 方案一 · GitHub Pages 与独立行情服务（当前线上部署）
 
-仓库内置 [.github/workflows/deploy.yml](.github/workflows/deploy.yml)，推送到 `main` 分支后即可自动部署到 GitHub Pages（如 [https://52jdk.github.io/stock-planet/](https://52jdk.github.io/stock-planet/)）：
+[部署工作流](.github/workflows/deploy.yml) 在推送到 `main` 或手动运行时发布前端，同时打包当时的行情作为首次连接失败时的备用快照。报价变化不会触发网站发布。
 
-1. 在仓库 **Settings → Pages** 中将 Source 设为 **GitHub Actions**。
-2. 流水线自动完成：
-   - 前端 `pnpm typecheck`、`pnpm test`、`pnpm build`（注入 `VITE_SNAPSHOT_URL=./snapshot.json`）；
-   - 运行 `python -m unittest discover -s server`，通过后用 `actions/cache` 恢复并持久化 `server/market.db`。
-   - 运行 `python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4`。同一轮会刷新到期的开市市场、需要收盘补刷的市场、待初始化的市场以及最多 4 个闲时市场。失败后至少间隔 2 分钟再试。
-   - 通过 `actions/deploy-pages` 发布 `dist/`（不污染 git 提交历史）。
-3. 定时任务每 30 分钟自动同步一次开市市场与最多 4 个闲时市场；也可在 **Actions → Deploy Stock Planet to GitHub Pages → Run workflow** 中手动触发（勾选 `force_all` 可强制全量刷新 36 个市场）。
+香港实例使用 [systemd 服务](ops/stock-planet.service) 运行 `python server/quotes.py --publisher`。主市场开市时的抓取阈值为 180 秒，抓取耗时和上游延迟会增加实际间隔。主源缺失过多或 A 股、港股切换备用源时，缺失股票沿用原价和原始入库时间。
+
+`VITE_MARKET_FEED` 指向 https://quotes.52jdk.com 。首次获取 `snapshot.json`，之后每 30 秒检查 `manifest.json`，只下载内容有变化的市场文件。版本清单包含市场状态、数据源、入库时间和指数。某个分片失败时保留上一份完整数据。运维说明见 [ops](ops/README.md)。
 
 ### 方案二：自托管前后端分离部署（准点高频刷新）
 
@@ -186,7 +182,7 @@ pnpm dev --host 127.0.0.1 --port 5186
 ```text
 .
 ├── .github/workflows/
-│   └── deploy.yml           # GitHub Pages 自动构建与定时增量同步流水线
+│   └── deploy.yml           # GitHub Pages 构建和发布
 ├── server/                  # Python SQLite 行情服务与静态快照导出器
 │   ├── db.py                # SQLite (WAL) 持久化层，保存行情、行业与同步元数据
 │   ├── quotes.py            # 三梯队拉取、开闭市/闲时调度、HTTP API 与 --export 导出

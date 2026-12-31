@@ -1,0 +1,13 @@
+# 股票星球行情服务
+
+生产环境用 systemd 运行独立的 Python 发布进程。Nginx 只提供只读 JSON，数据库存放在站点目录之外。前端部署和行情服务部署分开进行。
+
+## 更新服务
+
+1. 核对代码版本，执行 `python -m unittest discover -s server`。将 `server` 下的运行时代码、`global-universe.json` 和 `requirements.txt` 更新到服务器的 `/opt/stock-planet/server`，保留原版本以便回退。不要复制开发数据库或环境文件。
+2. 使用 `/opt/stock-planet/venv` 虚拟环境。安装依赖时使用 `pip install -r server/requirements.txt`。服务由无登录权限的 `stockplanet` 用户运行，可写目录为 `/var/lib/stock-planet` 和 `/srv/stock-planet`。
+3. 更新服务配置时安装 `stock-planet.service` 至 `/etc/systemd/system/`，运行 `sudo systemctl daemon-reload`。用 `sudo systemctl restart stock-planet` 重启，并通过 `sudo journalctl -u stock-planet -n 40` 检查启动和同步结果。代码回退后同样重启，保留数据库。
+4. 变更站点配置时检查证书路径、域名与允许的网页来源。先执行 `sudo nginx -t`，通过后再执行 `sudo systemctl reload nginx`。Certbot 定时续期并重新加载 Nginx。
+5. 核对 [版本清单](https://quotes.52jdk.com/manifest.json) 和 [完整快照](https://quotes.52jdk.com/snapshot.json) 的 revision、marketMeta、staleMarkets 和市场数量。入库时间不代表交易所成交时间。主源中断后重点看 retained 和 lastError。
+
+新实例上线前用同一服务用户和数据库路径执行一次 `server/quotes.py --bootstrap-all --export /var/lib/stock-planet/seed.json` 初始化所有市场。不要在后台发布进程运行时并行初始化。域名使用 A 记录，公网 IP 变更后需更新解析。

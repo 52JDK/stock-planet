@@ -16,11 +16,13 @@ export interface LiveQuote {
   hqLon?: number
   hqLat?: number
   missing?: boolean
+  retainedAt?: string
 }
 
 export interface MarketMetaEntry {
   source?: string
   tier: 'major' | 'developed' | 'regional'
+  retained?: number
   count: number
   lastUpdated: string | null
   lastError: string | null

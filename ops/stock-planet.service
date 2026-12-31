@@ -1,0 +1,29 @@
+[Unit]
+Description=Stock Planet market data publisher
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=stockplanet
+Group=stockplanet
+WorkingDirectory=/opt/stock-planet
+Environment=QUOTE_DB_PATH=/var/lib/stock-planet/market.db
+Environment=QUOTE_PUBLISH_DIR=/srv/stock-planet
+Environment=QUOTE_MAJOR_OPEN_S=180
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=HOME=/var/lib/stock-planet
+ExecStart=/opt/stock-planet/venv/bin/python -u -B server/quotes.py --publisher
+Restart=always
+RestartSec=15
+MemoryMax=1400M
+CPUQuota=100%
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/stock-planet /var/lib/stock-planet
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

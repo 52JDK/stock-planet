@@ -3,6 +3,7 @@ import { useStore } from 'zustand'
 import { introDuration } from './engine/dawn'
 import { createPlanet, type Planet } from './engine/planet'
 import { createEmptyUniverse, toggleWatchKey } from './market/universe'
+import { readFeed } from './market/feed'
 import { ProjectLinks } from './hud/ProjectLinks'
 import {
   applyLiveSnapshot,
@@ -130,40 +131,63 @@ export default function App() {
     let stopped = false
     let pollTimer = 0
     let controller: AbortController | null = null
+    const base = import.meta.env.VITE_MARKET_FEED?.replace(/\/$/, '')
+    let current: Awaited<ReturnType<typeof readFeed>> | undefined
+    async function loadStatic(signal: AbortSignal) {
+      let response = await fetch(snapshotUrl, {
+        signal,
+        cache: useStaticSnapshot ? 'no-cache' : 'no-store',
+      })
+      if (
+        !response.ok &&
+        useStaticSnapshot &&
+        !import.meta.env.VITE_SNAPSHOT_URL &&
+        (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
+      ) {
+        response = await fetch(`${quoteApiBase}/api/snapshot`, {
+          signal,
+          cache: 'no-store',
+        })
+      }
+      if (!response.ok) {
+        let detail =
+          response.status === 503
+            ? messages[store.getState().locale].marketSyncing
+            : `HTTP ${response.status}`
+        try {
+          const payload = (await response.json()) as { error?: string }
+          if (payload.error) detail = payload.error
+        } catch {
+          /* Ignore non-JSON error payload */
+        }
+        throw new Error(detail)
+      }
+      return (await response.json()) as LiveSnapshot
+    }
     async function loadSnapshot() {
       controller = new AbortController()
       try {
-        let response = await fetch(snapshotUrl, {
-          signal: controller.signal,
-          cache: useStaticSnapshot ? 'no-cache' : 'no-store',
-        })
-        if (
-          !response.ok &&
-          useStaticSnapshot &&
-          !import.meta.env.VITE_SNAPSHOT_URL &&
-          (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
-        ) {
-          response = await fetch(`${quoteApiBase}/api/snapshot`, {
-            signal: controller.signal,
-            cache: 'no-store',
-          })
-        }
-        if (!response.ok) {
-          let detail =
-            response.status === 503
-              ? messages[store.getState().locale].marketSyncing
-              : `HTTP ${response.status}`
+        let snapshot: LiveSnapshot
+        let fallback = false
+        if (base) {
           try {
-            const payload = (await response.json()) as { error?: string }
-            if (payload.error) detail = payload.error
-          } catch {
-            /* Ignore non-JSON error payload */
+            snapshot = await readFeed(base, controller.signal, current)
+          } catch (error) {
+            if (current || stopped) throw error
+            snapshot = await loadStatic(controller.signal)
+            fallback = true
           }
-          throw new Error(detail)
+        } else {
+          snapshot = await loadStatic(controller.signal)
         }
-        const snapshot = (await response.json()) as LiveSnapshot
         if (stopped) return
+        if (snapshot === current) {
+          setFeed((prev) => ({ ...prev, error: undefined }))
+          pollTimer = window.setTimeout(() => void loadSnapshot(), 30_000)
+          return
+        }
         const result = applyLiveSnapshot(data, snapshot, watchKeys.current, store.getState().geoLayout)
+        if (base && !fallback) current = snapshot as Awaited<ReturnType<typeof readFeed>>
         if (result.rebuilt) engine.current?.rebuild()
         store.setState((s) => ({ revision: s.revision + 1 }))
         const populated = snapshot.populatedMarkets ?? Object.keys(snapshot.markets).length
@@ -171,6 +195,7 @@ export default function App() {
         setFeed({
           status: 'live',
           source: snapshot.source,
+          error: fallback ? 'Offline snapshot' : undefined,
           marketMeta: snapshot.marketMeta,
           asOf: snapshot.asOf,
           stale: snapshot.staleMarkets,
@@ -181,7 +206,7 @@ export default function App() {
         })
         pollTimer = window.setTimeout(
           () => void loadSnapshot(),
-          useStaticSnapshot ? 60_000 : populated < totalMarkets ? 10_000 : 30_000,
+          base ? 30_000 : useStaticSnapshot ? 60_000 : populated < totalMarkets ? 10_000 : 30_000,
         )
       } catch (error) {
         if (stopped || (error instanceof DOMException && error.name === 'AbortError')) return
@@ -189,7 +214,7 @@ export default function App() {
         setFeed((prev) =>
           prev.status === 'live' ? { ...prev, error: message } : { status: 'offline', error: message },
         )
-        pollTimer = window.setTimeout(() => void loadSnapshot(), 3_000)
+        pollTimer = window.setTimeout(() => void loadSnapshot(), base ? 30_000 : 3_000)
       }
     }
     void loadSnapshot()

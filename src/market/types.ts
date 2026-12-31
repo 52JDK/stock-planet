@@ -68,6 +68,7 @@ export interface Stock extends Quote {
   active: boolean
   live: boolean
   missing?: boolean
+  retainedAt?: string
   currency: string
   sector: string
   hq?: string

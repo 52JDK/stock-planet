@@ -1,3 +1,4 @@
+import { marketAge } from '../market/feed'
 import type { Market, Stock } from '../market/types'
 import type { FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
@@ -30,6 +31,8 @@ export function MarketOverview({
     { label: t.leader, stock: leader },
     { label: t.laggard, stock: laggard },
   ]
+  const retained = feed?.marketMeta?.[market.id]?.retained ?? 0
+  const age = marketAge(market.lastUpdated, locale)
   const updatedLabel = market.lastUpdated
     ? new Date(market.lastUpdated).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
         hour12: false,
@@ -73,7 +76,11 @@ export function MarketOverview({
       </div>
       {market.count === 0 ? (
         <p className="inspector-meta">
-          {feed?.marketMeta?.[market.id]?.lastError ? t.marketFailed : feed?.status === 'offline' ? t.marketOffline : t.marketSyncing}
+          {feed?.marketMeta?.[market.id]?.lastError
+            ? t.marketFailed
+            : feed?.status === 'offline'
+              ? t.marketOffline
+              : t.marketSyncing}
         </p>
       ) : (
         <>
@@ -81,6 +88,13 @@ export function MarketOverview({
             <p className="inspector-meta">
               {market.count.toLocaleString()} {t.stocksUnit} ·{' '}
               {market.open ? t.marketOpen : t.marketClosed}
+              {age && (
+                <span title={updatedLabel || ''}>
+                  {' '}
+                  · {age}
+                  {locale === 'zh' ? '更新' : ''}
+                </span>
+              )}
             </p>
             <dl>
               <dt>
@@ -125,7 +139,14 @@ export function MarketOverview({
             <p className="market-source">
               {feed.marketMeta?.[market.id]?.source || feed.source}
               {updatedLabel ? ` · ${t.updatedAt(updatedLabel)}` : ''}
-              {feed.error || feed.stale?.includes(market.id) ? ` · ${t.staleHint}` : ''}
+              {retained > 0 && (
+                <span className="block text-amber-300">
+                  {locale === 'zh'
+                    ? `${retained} 只股票沿用上次行情`
+                    : `${retained} quotes carried over`}
+                </span>
+              )}
+              {feed.error || feed.marketMeta?.[market.id]?.lastError ? ` · ${t.staleHint}` : ''}
             </p>
           )}
         </>

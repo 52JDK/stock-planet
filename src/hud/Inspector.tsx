@@ -74,7 +74,15 @@ export function Inspector({
             {s.hq ? ` · ${s.hq}` : ''}
             {s.sector ? ` · ${s.sector}` : ''}
           </p>
-          {(feed?.error || feed?.stale?.includes(s.m.id)) && (
+          {s.retainedAt && (
+            <p className="text-xs text-amber-300">
+              {locale === 'zh' ? '沿用上次行情' : 'Previous quote'} ·{' '}
+              {new Date(s.retainedAt).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+                hour12: false,
+              })}
+            </p>
+          )}
+          {!s.retainedAt && (feed?.error || feed?.marketMeta?.[s.m.id]?.lastError) && (
             <p className="text-xs text-amber-300">
               {t.staleHint}
               {s.m.lastUpdated &&

@@ -37,6 +37,7 @@ import requests
 import yfinance as yf
 
 from db import DEFAULT_DB_PATH, QuoteStore
+from publish import publish
 from geo_hq import CN_PROVINCE_NODES, resolve_cn_city
 
 BASE = Path(__file__).resolve().parent
@@ -262,6 +263,9 @@ def market_open(market_id: str) -> bool:
             if len(past) == 0:
                 continue
             row = past.iloc[-1]
+            if pd.notna(row.get("break_start")) and pd.notna(row.get("break_end")):
+                if row["break_start"] <= moment < row["break_end"]:
+                    continue
             if pd.Timestamp(row["open"]) <= moment <= pd.Timestamp(row["close"]):
                 return True
         except Exception:
@@ -916,6 +920,8 @@ def scheduler_loop() -> None:
     global last_error
     last_hk_enrich = 0.0
     last_index_refresh = 0.0
+    publish_dir = os.environ.get("QUOTE_PUBLISH_DIR")
+    published = None
     while True:
         try:
             meta = store.get_market_meta()
@@ -950,13 +956,11 @@ def scheduler_loop() -> None:
                     pass
                 last_hk_enrich = now_ts
 
-            if changed or snapshot is None:
+            if changed or snapshot is None or set(snapshot["openMarkets"]) != currently_open:
                 reload_snapshot()
-            else:
-                # Keep `openMarkets` fresh even when no market price refresh occurred.
-                with lock:
-                    if snapshot is not None:
-                        snapshot["openMarkets"] = sorted(currently_open)
+            if publish_dir and snapshot is not None and published is not snapshot:
+                publish(Path(publish_dir), snapshot)
+                published = snapshot
         except Exception as error:  # noqa: BLE001
             with lock:
                 last_error = str(error)
@@ -1108,6 +1112,7 @@ def run_export(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stock Planet SQLite quote relay & static exporter")
+    parser.add_argument("--publisher", action="store_true", help="Run only the feed scheduler without an HTTP listener")
     parser.add_argument("--export", type=Path, default=None, help="Export static snapshot JSON and exit")
     parser.add_argument("--max-idle", type=int, default=4, help="Max closed/idle markets to refresh in export mode")
     parser.add_argument("--bootstrap-all", action="store_true", help="Populate all empty markets in export mode")
@@ -1131,6 +1136,13 @@ if __name__ == "__main__":
             )
         else:
             print(f"[quotes] {DB_PATH} is empty; bootstrapping major markets first...", flush=True)
+        if args.publisher:
+            if not os.environ.get("QUOTE_PUBLISH_DIR"):
+                parser.error("--publisher requires QUOTE_PUBLISH_DIR")
+            if initial:
+                publish(Path(os.environ["QUOTE_PUBLISH_DIR"]), initial)
+            scheduler_loop()
+            raise SystemExit(1)
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
         threading.Thread(target=scheduler_loop, daemon=True).start()
         print(f"[quotes] http://127.0.0.1:{PORT}/api/snapshot ({SOURCE})", flush=True)

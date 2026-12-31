@@ -1,0 +1,30 @@
+server {
+    listen 80;
+    server_name quotes.52jdk.com;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/stock-planet-acme; }
+    location / { return 301 https://quotes.52jdk.com$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    server_name quotes.52jdk.com;
+    ssl_certificate /etc/letsencrypt/live/quotes.52jdk.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/quotes.52jdk.com/privkey.pem;
+    root /srv/stock-planet;
+    gzip on;
+    gzip_min_length 512;
+    gzip_types application/json;
+    gzip_vary on;
+    gzip_comp_level 4;
+    location ~ ^/(manifest|snapshot)\.json$ {
+        add_header Access-Control-Allow-Origin https://52jdk.github.io always;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri =404;
+    }
+    location ~ "^/markets/[A-Z]+-[a-f0-9]{24}\.json$" {
+        add_header Access-Control-Allow-Origin https://52jdk.github.io always;
+        add_header Cache-Control "public, max-age=3600, immutable";
+        try_files $uri =404;
+    }
+    location / { return 404; }
+}

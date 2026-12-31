@@ -104,6 +104,10 @@ class QuoteStore:
         if not rows:
             return 0
         with self._lock, self._connect() as conn:
+            previous = dict(conn.execute(
+                "SELECT code, name FROM quotes WHERE market_id = ?", (market_id,)
+            ).fetchall())
+            fallback = market_id in ("CN", "HK") and source.startswith("yfinance")
             existing_meta: dict[str, tuple[str, float, str, float | None, float | None]] = {}
             if preserve_sector:
                 for rec in conn.execute(
@@ -131,6 +135,8 @@ class QuoteStore:
                 sector = str(row.get("sector") or "").strip() or prev_sector
                 market_cap = float(row.get("market_cap") or 0.0) or prev_cap
                 name = str(row.get("name") or code).strip()
+                if fallback and code in previous and any("\u4e00" <= c <= "\u9fff" for c in previous[code]):
+                    name = previous[code]
                 row_hq_name = str(row.get("hq_name") or "").strip()
                 row_hq_lon = row.get("hq_lon")
                 row_hq_lat = row.get("hq_lat")
@@ -166,10 +172,17 @@ class QuoteStore:
             if not prepared:
                 return 0
 
-            conn.execute("DELETE FROM quotes WHERE market_id = ?", (market_id,))
+            # A screener covers a different universe from an exchange-wide feed.
+            # Keep the original timestamps for symbols missing from partial batches.
+            partial = fallback or len(seen) < 0.9 * len(previous)
+            if partial:
+                conn.execute("UPDATE quotes SET rank = ? WHERE market_id = ?", (len(prepared), market_id))
+            else:
+                conn.execute("DELETE FROM quotes WHERE market_id = ?", (market_id,))
+            total = len(seen | previous.keys()) if partial else len(seen)
             conn.executemany(
                 """
-                INSERT INTO quotes (
+                INSERT OR REPLACE INTO quotes (
                     market_id, code, name, price, pct, turnover,
                     market_cap, currency, sector, hq_name, hq_lon, hq_lat, rank, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -189,7 +202,7 @@ class QuoteStore:
                     last_error = NULL,
                     symbol_count = excluded.symbol_count
                 """,
-                (market_id, tier, source, updated_at, updated_at, len(prepared)),
+                (market_id, tier, source, updated_at, updated_at, total),
             )
             return len(prepared)
 
@@ -332,7 +345,7 @@ class QuoteStore:
             quote_rows = conn.execute(
                 """
                 SELECT market_id, code, name, price, pct, turnover,
-                       market_cap, currency, sector, hq_name, hq_lon, hq_lat
+                       market_cap, currency, sector, hq_name, hq_lon, hq_lat, updated_at
                 FROM quotes
                 ORDER BY market_id ASC, rank ASC, code ASC
                 """
@@ -367,6 +380,9 @@ class QuoteStore:
                 "currency": currency,
                 "sector": row["sector"],
             }
+            meta = meta_map.get(mid)
+            if meta and row["updated_at"] != meta["last_updated"]:
+                item["retainedAt"] = row["updated_at"]
             if hq_name:
                 item["hq"] = hq_name
             if hq_lon is not None and hq_lat is not None:
@@ -387,12 +403,14 @@ class QuoteStore:
             count = len(markets.get(mid, []))
             if meta and meta["last_updated"] and meta["last_updated"] > latest_updated:
                 latest_updated = meta["last_updated"]
-            if meta and meta["last_error"] and count > 0:
+            retained = sum("retainedAt" in item for item in markets.get(mid, []))
+            if retained or (meta and meta["last_error"] and count > 0):
                 stale_markets.append(mid)
             market_meta[mid] = {
                 "tier": meta["tier"] if meta else "regional",
                 "source": meta["source"] if meta else "",
                 "count": count,
+                "retained": retained,
                 "lastUpdated": meta["last_updated"] if meta else None,
                 "lastError": meta["last_error"] if meta else None,
             }

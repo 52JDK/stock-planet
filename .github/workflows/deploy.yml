@@ -3,14 +3,7 @@ name: Deploy Stock Planet to GitHub Pages
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '*/30 * * * *'
   workflow_dispatch:
-    inputs:
-      force_all:
-        description: 'Force refresh all 36 markets'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -22,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-sync:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,6 +37,7 @@ jobs:
       - name: Typecheck, test, and build frontend
         env:
           VITE_SNAPSHOT_URL: ./snapshot.json
+          VITE_MARKET_FEED: https://quotes.52jdk.com
         run: |
           pnpm typecheck
           pnpm test
@@ -62,21 +56,19 @@ jobs:
       - name: Test quote scheduling and snapshot export offline
         run: python -m unittest discover -s server
 
-      - name: Restore SQLite market database cache
-        uses: actions/cache@v4
-        with:
-          path: server/market.db
-          key: market-db-${{ github.run_id }}
-          restore-keys: |
-            market-db-
-
-      - name: Sync real market quotes into SQLite and export static snapshot
+      - name: Bundle a last-known snapshot for offline fallback
         run: |
-          if [ "${{ inputs.force_all }}" = "true" ]; then
-            python server/quotes.py --export dist/snapshot.json --force-all
-          else
-            python server/quotes.py --export dist/snapshot.json --bootstrap-all --max-idle 4
-          fi
+          curl --fail --silent --show-error --retry 3 --max-time 45 \
+            "$FEED/snapshot.json" -o dist/snapshot.json
+          python - <<'PY'
+          import json
+          with open('dist/snapshot.json') as stream:
+              snapshot = json.load(stream)
+          assert snapshot['markets']['CN'] and snapshot['populatedMarkets'] == snapshot['totalMarkets']
+          print("Bundled snapshot", snapshot['asOf'])
+          PY
+        env:
+          FEED: https://quotes.52jdk.com
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -87,7 +79,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: build-and-sync
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
