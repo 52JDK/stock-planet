@@ -36,11 +36,55 @@ class QuoteStore:
         finally:
             conn.close()
 
+    def read_profile(self, market, code):
+        with self._connect() as conn:
+            return conn.execute(
+                "SELECT fetched, payload FROM company_profiles WHERE market_id=? AND code=?",
+                (market, code),
+            ).fetchone()
+
+    def save_profile(self, market, code, fetched, payload):
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO company_profiles(market_id,code,fetched,payload) VALUES(?,?,?,?)",
+                (market, code, fetched, payload),
+            )
+
+    def read_history(self, market, code):
+        with self._connect() as conn:
+            return conn.execute(
+                "SELECT fetched, payload FROM daily_history WHERE market_id=? AND code=?",
+                (market, code),
+            ).fetchone()
+
+    def save_history(self, market, code, fetched, payload):
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO daily_history(market_id,code,fetched,payload) VALUES(?,?,?,?)",
+                (market, code, fetched, payload),
+            )
+
     def _init_schema(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._lock, self._connect() as conn:
             conn.executescript(
                 """
+                CREATE TABLE IF NOT EXISTS company_profiles (
+                    market_id TEXT NOT NULL,
+                    code TEXT NOT NULL,
+                    fetched REAL NOT NULL,
+                    payload TEXT NOT NULL,
+                    PRIMARY KEY (market_id, code)
+                );
+
+                CREATE TABLE IF NOT EXISTS daily_history (
+                    market_id TEXT NOT NULL,
+                    code TEXT NOT NULL,
+                    fetched REAL NOT NULL,
+                    payload TEXT NOT NULL,
+                    PRIMARY KEY (market_id, code)
+                );
+
                 CREATE TABLE IF NOT EXISTS market_meta (
                     market_id TEXT PRIMARY KEY,
                     tier TEXT NOT NULL,

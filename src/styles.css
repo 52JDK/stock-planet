@@ -1206,3 +1206,190 @@ nav,
     bottom: 4%;
   }
 }
+
+.stock-inspector:not(.market-overview) {
+  width: min(360px, 94vw);
+  max-height: min(76dvh, calc(100dvh - 158px));
+  scrollbar-color: #34516b #091421;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.company-profile {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #c1cfe0;
+  overflow-wrap: anywhere;
+}
+.company-profile header {
+  float: right;
+  margin-left: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #91d9ff;
+}
+.company-profile strong {
+  color: #eff7ff;
+  font-size: 14px;
+}
+.company-profile .company-facts,
+.company-profile small {
+  display: block;
+  font-size: 11px;
+  color: #94abc2;
+  margin: 4px 0 7px;
+}
+.company-profile small {
+  margin: 9px 0 0;
+}
+.company-profile button {
+  color: #91d9ff;
+  margin-left: 6px;
+  cursor: pointer;
+}
+.company-profile a:hover,
+.company-profile button:hover {
+  text-decoration: underline;
+}
+.detail-switch {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid #8ad1ff33;
+  margin: 6px 0 10px;
+}
+.detail-switch button {
+  padding: 10px 2px;
+  font-size: 13px;
+  color: #94abc2;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.detail-switch button[aria-pressed='true'] {
+  color: #a2e1ff;
+  border-color: #72ccff;
+}
+.stock-compare {
+  font-size: 12px;
+  color: #a3b5c8;
+}
+.compare-median,
+.stock-compare button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: #e3f2ff;
+}
+.compare-median {
+  margin: 5px 0 12px;
+}
+.compare-median strong {
+  font-size: 18px;
+}
+.stock-compare button {
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+  border-top: 1px solid #8ad1ff1c;
+  cursor: pointer;
+}
+.stock-compare button:hover,
+.stock-compare button:focus-visible {
+  background: #193149;
+}
+.stock-compare button span:first-child {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stock-compare small {
+  display: block;
+  color: #91a9bf;
+}
+.stock-compare b {
+  min-width: 54px;
+  text-align: right;
+}
+.compare-gap {
+  margin: -8px 0 10px;
+  color: #b6dbf1;
+}
+
+.history-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 152px;
+  color: #a4c0d7;
+  font-size: 13px;
+}
+.history-message button {
+  color: #91d9ff;
+  cursor: pointer;
+  padding: 8px;
+}
+.history-chart {
+  color: #a8bed2;
+  font-size: 12px;
+}
+.history-ranges,
+.history-readout,
+.history-axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.history-ranges button {
+  flex: 1;
+  min-height: 30px;
+  border-radius: 7px;
+  cursor: pointer;
+  color: #a8bed2;
+}
+.history-ranges button:hover {
+  background: #10263a;
+}
+.history-ranges button[aria-pressed='true'] {
+  color: #bbe9ff;
+  background: #19354e;
+  box-shadow: inset 0 0 0 1px #72ccff40;
+}
+.history-readout {
+  margin: 8px 0 4px;
+}
+.history-readout b {
+  color: #edf6ff;
+  font-size: 14px;
+}
+.history-plot {
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+.history-plot svg {
+  width: 100%;
+  height: clamp(78px, 12dvh, 116px);
+  display: block;
+}
+.history-axis {
+  font-size: 11px;
+  color: #92abc1;
+  margin-top: 4px;
+}
+.history-axis:last-of-type {
+  border-top: 1px solid #8ad1ff24;
+  padding-top: 5px;
+}
+@media (max-height: 800px) {
+  .stock-inspector:not(.market-overview) {
+    padding-block: 10px;
+  }
+  .inspector-quote,
+  #watch,
+  .inspector-metrics {
+    margin-top: 6px;
+  }
+}

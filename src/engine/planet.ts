@@ -139,7 +139,7 @@ export function createPlanet(elements: PlanetElements, data: Universe, store: HU
     nav.updateCamera(t, dt)
     start ??= t
     if (opening && (state.calm || t - start >= intro.duration)) skipIntro()
-    const dawn = opening ? dawnFrame((t - start) / intro.duration, intro.duration < 1200) : undefined
+    const dawn = opening ? dawnFrame((t - start) / intro.duration) : undefined
     if (dawn) {
       // Frame the horizon off-axis, then converge on the live navigation pose.
       const distance = camera.position.length()

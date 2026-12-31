@@ -90,14 +90,7 @@ export default function App() {
           intro: {
             duration,
             screen: el('#launch-screen'),
-            finish() {
-              setLaunched(true)
-              try {
-                localStorage.setItem('stock-planet:dawn', new Date().toDateString())
-              } catch {
-                /* private browsing */
-              }
-            },
+            finish: () => setLaunched(true),
           },
           container: el('#canvas-container'),
           labelsLayer: el('#labels-layer'),

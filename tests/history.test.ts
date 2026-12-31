@@ -1,0 +1,37 @@
+import { expect, it } from 'vitest'
+import { chartSeries, isHistory, rangePoints, type Close } from '../src/market/history'
+
+const points: Close[] = [
+  ['2023-02-28', 40],
+  ['2024-02-28', 30],
+  ['2024-02-29', 20],
+  ['2024-03-01', 22],
+  ['2024-03-28', 18],
+  ['2024-03-31', 25],
+]
+
+it('uses the latest available trading date, clamps the calendar boundary, and counts 5D by observations', () => {
+  expect(rangePoints(points, '1M')).toEqual(points.slice(2))
+  expect(rangePoints(points, '5D')).toEqual(points.slice(1))
+  expect(rangePoints(points.slice(0, 3), '1Y')).toEqual(points.slice(0, 3))
+  expect(rangePoints(points, '3M')).toEqual(points.slice(1))
+  expect(rangePoints(points, '5Y')).toEqual(points)
+})
+it('calculates returns and extrema from displayed closes and handles constant series', () => {
+  const series = chartSeries(points.slice(2))
+  expect(series).toMatchObject({ low: 18, high: 25, pct: 25 })
+  expect(series.coordinates[2].y).toBeGreaterThan(series.coordinates[3].y)
+  expect(
+    chartSeries([
+      ['2026-01-01', 4],
+      ['2026-01-02', 4],
+    ]).path,
+  ).not.toMatch(/NaN|Infinity/)
+})
+it('rejects duplicate dates, invalid prices and mismatched currencies', () => {
+  const response = { currency: 'CNY', points, updated: '2026-01-01' }
+  expect(isHistory(response, 'CNY')).toBe(true)
+  expect(isHistory(response, 'USD')).toBe(false)
+  expect(isHistory({ ...response, points: [points[0], points[0]] }, 'CNY')).toBe(false)
+  expect(isHistory({ ...response, points: [points[0], ['2024-02-28', 0]] }, 'CNY')).toBe(false)
+})

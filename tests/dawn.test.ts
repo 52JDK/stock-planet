@@ -8,8 +8,8 @@ describe('orbital dawn', () => {
     expect(dawnFrame(0.4).stocks).toBe(0)
     expect(dawnFrame(0.76)).toMatchObject({ stocks: 1, title: 1, close: 0 })
   })
-  it.each([true, false])('hands back the unmodified view (quick=%s)', (quick) => {
-    expect(dawnFrame(1, quick)).toEqual({
+  it('hands back the unmodified view', () => {
+    expect(dawnFrame(1)).toEqual({
       close: 0,
       lift: 0,
       rise: 1,
@@ -20,8 +20,11 @@ describe('orbital dawn', () => {
       title: 0,
     })
   })
-  it('respects reduced motion and avoids a camera move on repeat visits', () => {
+  it('plays the full opening on every visit without needing browser storage', () => {
+    expect(introDuration(false)).toBe(4800)
+    expect(introDuration(false)).toBe(4800)
+  })
+  it('skips the opening with reduced motion', () => {
     expect(introDuration(true)).toBe(0)
-    expect(dawnFrame(0.5, true)).toMatchObject({ close: 0, lift: 0, title: 0, flare: 0 })
   })
 })

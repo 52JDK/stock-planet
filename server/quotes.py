@@ -29,13 +29,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import akshare as ak
 import exchange_calendars as xcals
 import requests
 import yfinance as yf
 
+from profiles import company_profile
+from price_history import daily_history
 from db import DEFAULT_DB_PATH, QuoteStore
 from publish import publish
 from geo_hq import CN_PROVINCE_NODES, resolve_cn_city
@@ -1048,6 +1050,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path in ("/api/company", "/api/history"):
+            query = parse_qs(urlparse(self.path).query)
+            market = query.get("market", [""])[0]
+            code = query.get("code", [""])[0]
+            with lock:
+                rows = snapshot["markets"].get(market, []) if snapshot else []
+            row = next((item for item in rows if item["code"] == code), None)
+            if row is None:
+                self.send_json(404, {})
+                return
+            if path == "/api/history":
+                self.send_json(*daily_history(store, market, code, row["currency"], SUBUNIT_CURRENCY))
+            else:
+                self.send_json(*company_profile(store, market, code))
+            return
         if path == "/api/health":
             with lock:
                 snap = snapshot

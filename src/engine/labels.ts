@@ -242,7 +242,7 @@ export function createLabels(
       const el = pool[used] || addTag()
       used++
       if (el.content !== title) {
-        if (item && title.endsWith('%')) {
+        if (item && 'stocks' in item && title.endsWith('%')) {
           const split = title.lastIndexOf(' ')
           const span = document.createElement('span')
           span.style.color = tint(item.pct)
@@ -333,13 +333,12 @@ export function createLabels(
       holder.scale.setScalar(clamp(distance / 27, 0.11, 1))
       mk.xy = project(tmpVec.copy(s.pos).addScaledVector(s.normal, (h + 0.3) * holder.scale.y))
     }
-    const symbol = (s: Stock) => {
+    const caption = (s: Stock) => {
+      if (labelMode === 'code') return s.code
       const name = stockDisplayName(s.code, s.name, state.locale)
-      if (labelMode === 'code' || (labelMode === 'auto' && (s.m.id === 'US' || name.length > 10)))
-        return s.code
-      return name.length > 15 ? name.slice(0, 14) + '…' : name || s.code
+      const limit = labelMode === 'auto' ? 12 : 20
+      return name.length > limit ? name.slice(0, limit - 1) + '…' : name
     }
-    const caption = (s: Stock) => symbol(s) + ' ' + change(s.pct)
     if (observed && wide < 1) {
       const xy = project(observed.pos)
       if (xy) {
@@ -398,7 +397,7 @@ export function createLabels(
         if (used >= limit || fade < 0.05) break
         const xy = project(s.pos)
         if (!xy || s.normal.dot(tmpVec.copy(camera.position).sub(s.pos).normalize()) < 0.32) continue
-        label(s, [xy[0], xy[1] - 10], symbol(s), 'lod-tag stock-symbol', fade)
+        label(s, [xy[0], xy[1] - 10], caption(s), 'lod-tag stock-symbol', fade)
       }
     }
     if (state.spaceView || pointer.tag || (!market && navigation.viewDepth > 77)) {
@@ -418,7 +417,7 @@ export function createLabels(
         tooltip.hidden = true
       } else {
         const s = hoveredStock
-        const text = `${s.code}  ${change(s.pct)} · ${stockDisplayName(s.code, s.name, state.locale)}`
+        const text = stockDisplayName(s.code, s.name, state.locale)
         if (tooltip.textContent !== text) tooltip.textContent = text
         tooltip.style.borderColor = tint(s.pct)
         tooltip.style.left = `${clamp(xy[0], 114, W - 114)}px`

@@ -27,6 +27,50 @@ class QuoteTests(unittest.TestCase):
         self.row = {"code": "TEST", "price": 12, "pct": 1}
         self.store.save_market_quotes("US", "major", [self.row], "yfinance", "2025-01-01T00:00:00Z")
 
+    def test_completed_daily_closes(self):
+        import pandas as pd
+        import price_history
+
+        index = pd.date_range("2025-01-01", periods=5, tz="Asia/Hong_Kong")
+        series = pd.Series([1234, float("nan"), 0, float("inf"), 4500], index=index)
+        end = index[-1] + pd.Timedelta(hours=16)
+        for now, expected in [(end.timestamp()-1, [("2025-01-01", 12.34)]),
+                              (end.timestamp()+1, [("2025-01-01", 12.34), ("2025-01-05", 45)])]:
+            self.assertEqual(price_history.completed_closes(series, end, now, 0.01), expected)
+        self.assertEqual(price_history.completed_closes(series, None, end.timestamp(), 1),
+                         [("2025-01-01", 1234)])
+
+    def test_history_cache_and_stale_fallback(self):
+        import price_history
+
+        data = {"points": [["2025-01-01", 10], ["2025-01-02", 11]], "currency": "USD"}
+        args = (self.store, "US", "TEST", "USD", quotes.SUBUNIT_CURRENCY)
+        with patch.object(price_history, "fetch_history", return_value=data) as fetch:
+            for _ in range(2):
+                self.assertEqual(price_history.daily_history(*args), (200, data))
+            fetch.assert_called_once()
+            self.assertNotIn("points", str(quotes.reload_snapshot()))
+            fetch.return_value = None
+            with patch.object(price_history.time, "time", return_value=price_history.time.time()+price_history.TTL+1):
+                self.assertEqual(price_history.daily_history(*args), (200, {**data, "stale": True}))
+                self.assertEqual(fetch.call_count, 2)
+                self.assertEqual(price_history.daily_history(self.store, "US", "NEW", "USD", {}),
+                                 (503, {}))
+
+    def test_company_cache(self):
+        import profiles
+        self.assertEqual(profiles.yahoo_symbol("CN", "300750"), "300750.SZ")
+        self.assertEqual(profiles.yahoo_symbol("CN", "600519"), "600519.SS")
+        with patch.object(profiles, "fetch_profile", return_value={"name": "Test"}) as fetch:
+            for _ in range(2):
+                self.assertEqual(profiles.company_profile(self.store, "US", "TEST"), (200, {"name": "Test"}))
+            fetch.assert_called_once_with("TEST")
+            fetch.return_value = None
+            with patch.object(profiles.time, "time", return_value=profiles.time.time() + profiles.TTL + 1):
+                self.assertEqual(profiles.company_profile(self.store, "US", "TEST"),
+                                 (200, {"name": "Test", "stale": True}))
+                self.assertEqual(fetch.call_count, 2)
+
     def test_shanghai_2027_sessions(self):
         from datetime import datetime
 

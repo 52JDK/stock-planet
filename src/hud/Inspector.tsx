@@ -1,5 +1,9 @@
+import { PriceChart } from './PriceChart'
+import { useState } from 'react'
+import { compareStocks } from '../market/compare'
+import { CompanyProfile } from './CompanyProfile'
 import type { Market, Stock } from '../market/types'
-import { turnoverLabel, type FeedState } from '../market/live'
+import { turnoverLabel, useStaticSnapshot, type FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
@@ -39,9 +43,11 @@ export function Inspector({
   onCollapse: () => void
 }) {
   const t = messages[locale]
+  const quoteTime = s && (feed?.marketMeta?.[s.m.id]?.lastUpdated ?? s.m.lastUpdated)
   return (
     <aside
       id="inspector-drawer"
+      key={s?.key}
       hidden={!s && !market}
       className={s ? 'stock-inspector' : 'stock-inspector market-overview'}
       aria-labelledby={s ? 'inspector-title' : market ? 'market-overview-title' : undefined}
@@ -71,7 +77,6 @@ export function Inspector({
           </div>
           <p className="inspector-meta">
             {s.code} · {marketDisplayName(s.m.id, s.m.name, locale)}
-            {s.hq ? ` · ${s.hq}` : ''}
             {s.sector ? ` · ${s.sector}` : ''}
           </p>
           {s.retainedAt && (
@@ -125,6 +130,14 @@ export function Inspector({
               <dd>{s.missing ? t.dataMissing : t.dataLocal}</dd>
             </div>
           </dl>
+          {quoteTime && !s.missing && !feed?.error && !feed?.stale?.includes(s.m.id) && (
+            <p className="inspector-meta">
+              {locale === 'zh' ? '行情更新' : 'Quotes updated'} ·{' '}
+              {new Date(quoteTime).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+                hour12: false,
+              })}
+            </p>
+          )}
           <button
             id="watch"
             type="button"
@@ -136,8 +149,110 @@ export function Inspector({
             <span aria-hidden="true">{s.isWatch ? '★' : '☆'}</span>
             {s.isWatch ? t.watchAdded : t.watchAdd}
           </button>
+          <StockDetails key={s.key} stock={s} locale={locale} onSelect={onSelect} />
         </>
       )}
     </aside>
+  )
+}
+
+function StockDetails({
+  stock,
+  locale,
+  onSelect,
+}: {
+  stock: Stock
+  locale: Locale
+  onSelect: (s: Stock) => void
+}) {
+  const [tab, setTab] = useState<'history' | 'profile' | 'compare'>(
+    useStaticSnapshot ? 'profile' : 'history',
+  )
+  const zh = locale === 'zh'
+  const comparison = tab === 'compare' ? compareStocks(stock) : null
+  const gap = comparison ? Number((stock.pct - comparison.median).toFixed(2)) : 0
+  return (
+    <>
+      <div className="detail-switch" role="group" aria-label={zh ? '个股详情' : 'Stock details'}>
+        {!useStaticSnapshot && (
+          <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>
+            {zh ? '股价走势' : 'Chart'}
+          </button>
+        )}
+        <button type="button" aria-pressed={tab === 'profile'} onClick={() => setTab('profile')}>
+          {zh ? '公司档案' : 'Profile'}
+        </button>
+        <button type="button" aria-pressed={tab === 'compare'} onClick={() => setTab('compare')}>
+          {zh ? '行情对比' : 'Compare'}
+        </button>
+      </div>
+      {!useStaticSnapshot && (
+        <div hidden={tab !== 'history'}>
+          <PriceChart stock={stock} locale={locale} />
+        </div>
+      )}
+      {tab === 'history' ? null : tab === 'profile' ? (
+        <CompanyProfile key={locale} stock={stock} locale={locale} />
+      ) : !comparison ? (
+        <p className="inspector-meta">{zh ? '暂无可对比的行情' : 'No comparable quotes'}</p>
+      ) : (
+        <section className="stock-compare">
+          <p>
+            {comparison.sector
+              ? zh
+                ? '同市场 · 同板块'
+                : 'Same market & sector'
+              : zh
+                ? '同市场 · 全部板块'
+                : 'Same market · All sectors'}{' '}
+            · {comparison.count.toLocaleString(locale)} {zh ? '只其他股票' : 'other stocks'}
+          </p>
+          <div className="compare-median">
+            {zh ? '涨跌幅中位数' : 'Median change'}{' '}
+            <strong style={{ color: tint(comparison.median) }}>{change(comparison.median)}</strong>
+          </div>
+          <p className="compare-gap">
+            {gap === 0 ? (
+              zh ? (
+                '与中位数持平'
+              ) : (
+                'At the median'
+              )
+            ) : zh ? (
+              <>
+                比中位数{gap > 0 ? '高' : '低'} {Math.abs(gap).toFixed(2)} 个百分点
+              </>
+            ) : (
+              <>
+                {Math.abs(gap).toFixed(2)} pp {gap > 0 ? 'above' : 'below'} median
+              </>
+            )}
+          </p>
+          {comparison.peers.length > 0 && (
+            <>
+              <p>
+                {comparison.close
+                  ? zh
+                    ? '市值最接近 · 点击定位'
+                    : 'Closest by market cap · Select to locate'
+                  : zh
+                    ? '按市值排序 · 点击定位'
+                    : 'Largest by market cap · Select to locate'}
+              </p>
+              {comparison.peers.map((s) => (
+                <button type="button" key={s.key} onClick={() => onSelect(s)}>
+                  <span>
+                    {stockDisplayName(s.code, s.name, locale)}
+                    <small>{s.code}</small>
+                  </span>
+                  <span>{formatCap(s.marketCap, s.currency, locale)}</span>
+                  <b style={{ color: tint(s.pct) }}>{change(s.pct)}</b>
+                </button>
+              ))}
+            </>
+          )}
+        </section>
+      )}
+    </>
   )
 }

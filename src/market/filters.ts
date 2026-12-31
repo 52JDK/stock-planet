@@ -1,5 +1,5 @@
 import type { Stock, Spotlight, Target, Universe } from './types'
-import { marketDisplayName } from '../i18n'
+import { marketDisplayName, stockDisplayName } from '../i18n'
 export interface Highlight {
   cnColors: boolean
   spotlight: Spotlight
@@ -70,7 +70,15 @@ export function searchTargets({ stocks, markets }: Universe, query: string): Tar
       fits(marketDisplayName(m.id, m.name, 'en')),
   )
   if (!q) return regions
-  let hits = stocks.filter((s) => fits(s.name) || fits(s.code) || fits(s.sector) || fits(s.hq || ''))
+  const chinese = /[\u4e00-\u9fff]/.test(q)
+  const hits = stocks.filter(
+    (s) =>
+      fits(s.name) ||
+      fits(s.code) ||
+      fits(s.sector) ||
+      fits(s.hq || '') ||
+      (chinese && fits(stockDisplayName(s.code, s.name, 'zh'))),
+  )
   hits.sort(
     (a, b) =>
       Number(b.code.toLowerCase() === q) - Number(a.code.toLowerCase() === q) ||

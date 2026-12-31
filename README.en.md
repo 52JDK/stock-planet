@@ -47,12 +47,12 @@ Explore 36 markets on a 3D globe by headquarters region or industry. Coverage va
 
 ## Controls
 
-- **Stock labels**: choose Auto, Ticker, Name or Dots in Layers. Auto prioritizes watchlist entries and large caps, using tickers for US stocks. Dot diameter uses a compressed cube-root scale of USD market cap with a minimum size for missing values. Brightness reflects absolute percentage change.
+- **Stock labels**: choose Auto, Ticker, Name or Dots in Layers. Auto prioritizes names of watchlist entries and large caps. Dot diameter uses a compressed cube-root scale of USD market cap with a minimum size for missing values. Brightness reflects absolute percentage change.
 
-- **Opening**: The orbital sunrise lasts 4.8 seconds on first visit, 2.6 seconds on subsequent days, and 0.9 seconds on repeat visits that day. Click or press Esc to skip. Append `?intro=full` to replay the full opening. Reduced motion skips it entirely.
+- **Opening** The full 4.8-second orbital sunrise plays every time you open or reload the page. Click or press Esc to skip. Reduced motion skips it entirely.
 - **Rotate**: the space view auto-rotates. Horizontal flicks keep the axis fixed and add inertia; holding still brakes. Hold `Shift` while dragging for free rotation; press `4` to reset. Near the ground, dragging stops on release.
 - **Zoom and cameras**: scroll or pinch to zoom; `1` A-shares, `2` US, `3` Eurasia, `4` space. “卫星俯视 / 切到弧面” toggles between nadir and horizon views; zooming in settles into a true 90° nadir.
-- **Reading the globe**: click a market to fly in. Each red, green or grey dot represents a stock. Hover to see its ticker, change and name. Click or tap for details and zoom in to separate crowded points. Nearby labels dim but remain clickable.
+- **Reading the globe**: click a market to fly in. Each red, green or grey dot represents a stock. Hover for the stock name. Click or tap for the ticker, price change and other details. Zoom in to separate crowded points. Nearby labels dim but remain clickable.
 - **Search**: press `/` to focus, type a market name/alias (e.g. “港股”, “美股”), sector, stock name, or code, then `Enter`.
 - **Shortcuts**: `Esc` stops a flight or returns to the stock's market; arrow keys pan; `+`/`-` zoom.
 - **Day/night line**: the “晨昏线” layer is computed from device UTC time and does not indicate market hours.
@@ -271,3 +271,13 @@ Stock Planet's own code and documentation are source-available under the **[MIT 
 Third-party code, maps, and market data keep their own terms — see [NOTICE.md](NOTICE.md) and “Market data” above. Confirm map-review and market-data requirements for your deployment region before public release.
 
 Pull requests are welcome. By submitting code you confirm you have the right to submit it and agree to license your contribution under MITNC-1.0. Please make sure `pnpm typecheck`, `pnpm test`, and `pnpm build` pass. Never commit API keys, passwords, database files (`server/market.db`), or unlicensed snapshots.
+
+## Company profiles
+
+Select a stock or search by ticker to see its profile below the quote. Static builds use only the bundled bilingual catalog, with sources and review dates. For other stocks the local server sends the selected ticker to Yahoo Finance on demand. Summaries are usually in English. Profiles are cached separately in SQLite for 30 days, marked as stale if refresh fails, and excluded from public snapshots. Fetch dates indicate retrieval time. Map positions may be approximate. Headquarters come from profile data.
+
+## Daily chart (local relay)
+
+Run `pnpm dev:all` and select a stock. Opening the inspector requests up to five years of daily closes from Yahoo Finance by ticker via `/api/history?market=CN&code=300750`. SQLite caches each series separately for one hour. Refresh failures mark old data as stale. The chart uses Yahoo Close without additional dividend adjustment, skips missing and unfinished sessions, and may end before the latest quote. Static snapshots and GitHub Pages neither include nor request this history.
+
+The default window is one month. 5D uses five valid sessions. Period change compares the first and last displayed closes. Low and high refer to closing prices. Hover, drag horizontally on touchscreens, or focus the chart and use the arrow keys or Home / End.

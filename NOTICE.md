@@ -33,6 +33,17 @@ the project license.
 
 ## Maps and datasets
 
+- **Chinese stock names** — `src/market/stockNames.zh.json` contains ticker and
+  short-name pairs only (2026-12-31). Sources include CNINFO's
+  [mainland](https://www.cninfo.com.cn/new/data/szse_stock.json) and
+  [Hong Kong](https://www.cninfo.com.cn/new/data/hke_stock.json) directories,
+  the [HKEX securities list](https://www.hkex.com.hk/chi/services/trading/securities/securitieslists/ListOfSecurities_c.xlsx),
+  [TWSE](https://openapi.twse.com.tw/v1/opendata/t187ap03_L),
+  [TPEx](https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap03_O) and the
+  [ISIN directory](https://isin.twse.com.tw/isin/C_public.jsp?strMode=2).
+  Traditional Chinese entries are converted to simplified characters. The
+  directory is a fallback for feeds without Chinese names. Source terms apply.
+
 - **Natural Earth / world-atlas land outlines** — public-domain / permissive
   datasets. The 110m outlines in `src/engine/land-110m.json` support geographic placement.
   `src/engine/terrain.webp` packs [50m land](https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/)

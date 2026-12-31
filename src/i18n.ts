@@ -1,3 +1,5 @@
+import stockNames from './market/stockNames.zh.json'
+
 export type Locale = 'zh' | 'en'
 
 export const localeKey = 'stardome.locale.v1'
@@ -64,35 +66,9 @@ export function marketDisplayName(id: string, zhName: string, locale: Locale): s
   return locale === 'en' ? MARKET_EN[id] || zhName : zhName
 }
 
-const STOCK_ZH_BY_CODE: Record<string, string> = {
-  '600519': '贵州茅台',
-  '300750': '宁德时代',
-  '688981': '中芯国际',
-  '0981': '中芯国际',
-  '002594': '比亚迪',
-  '1211': '比亚迪股份',
-  '000858': '五粮液',
-  '601318': '中国平安',
-  '600036': '招商银行',
-  '300308': '中际旭创',
-  '688256': '寒武纪',
-  '601138': '工业富联',
-  '002475': '立讯精密',
-  '600276': '恒瑞医药',
-  '300760': '迈瑞医疗',
-  '601899': '紫金矿业',
-  '600900': '长江电力',
-  '000333': '美的集团',
-  '601398': '工商银行',
-  '601939': '建设银行',
-  '601857': '中国石油',
-  '0700': '腾讯控股',
-  '9988': '阿里巴巴',
-  '3690': '美团',
-  '1810': '小米集团',
-  '9618': '京东集团',
-  '9999': '网易',
-  '9888': '百度集团',
+// Keep market suffixes: 2330.HK and 2330.TW can identify different companies.
+const listedNames: Readonly<Record<string, string>> = stockNames
+const usNames: Readonly<Record<string, string>> = {
   NVDA: '英伟达',
   AAPL: '苹果',
   MSFT: '微软',
@@ -101,37 +77,25 @@ const STOCK_ZH_BY_CODE: Record<string, string> = {
   GOOG: '谷歌',
   AMZN: '亚马逊',
   TSM: '台积电',
-  '2330': '台积电',
+  BABA: '阿里巴巴',
+  BIDU: '百度',
+  JD: '京东集团',
+  PDD: '拼多多',
+  NTES: '网易',
+  TCEHY: '腾讯控股',
+  NIO: '蔚来',
+  XPEV: '小鹏汽车',
+  LI: '理想汽车',
 }
-
-const STOCK_ZH_BY_NAME: [string, string][] = [
-  ['KWEICHOW MOUTAI', '贵州茅台'],
-  ['CONTEMPORARY AMPEREX', '宁德时代'],
-  ['CATL', '宁德时代'],
-  ['SEMICONDUCTOR MANUFACTURING', '中芯国际'],
-  ['SMIC', '中芯国际'],
-  ['BYD COMPANY', '比亚迪'],
-  ['WULIANGYE', '五粮液'],
-  ['PING AN INSURANCE', '中国平安'],
-  ['CHINA MERCHANTS BANK', '招商银行'],
-  ['TENCENT', '腾讯控股'],
-  ['ALIBABA', '阿里巴巴'],
-  ['MEITUAN', '美团'],
-  ['XIAOMI', '小米集团'],
-]
 
 export function stockDisplayName(code: string, rawName: string, locale: Locale): string {
   if (locale === 'en') return rawName
-  // If already contains CJK characters, preserve it as-is.
-  if (/[\u4e00-\u9fff]/.test(rawName)) return rawName
-  const cleanCode = code.replace(/\.(SS|SZ|HK|TW)$/i, '').replace(/^0+(?=\d{4}$)/, '')
-  if (STOCK_ZH_BY_CODE[code]) return STOCK_ZH_BY_CODE[code]
-  if (STOCK_ZH_BY_CODE[cleanCode]) return STOCK_ZH_BY_CODE[cleanCode]
-  const upper = rawName.toUpperCase()
-  for (const [needle, zh] of STOCK_ZH_BY_NAME) {
-    if (upper.includes(needle)) return zh
-  }
-  return rawName
+  // Prefer current Chinese names over the bundled directory, including recent renames.
+  if (/[\u4e00-\u9fff]/.test(rawName)) return rawName.replace(/ +/g, '')
+  const symbol = code.toUpperCase()
+  if (Object.hasOwn(usNames, symbol)) return usNames[symbol]
+  const key = symbol.replace(/^(\d{6})\.(SS|SZ|BJ)$/, '$1').replace(/^0(\d{4}\.HK)$/, '$1')
+  return Object.hasOwn(listedNames, key) ? listedNames[key] : rawName
 }
 
 export const messages = {
@@ -154,7 +118,7 @@ export const messages = {
     profileLink: '52JDK 的 GitHub 主页',
     repoLink: 'GitHub 项目仓库 52JDK/stock-planet',
     helpGlobe:
-      '每个行情点代表一只股票，市值越大点越大，缺市值时用最小点。涨跌幅绝对值越大越亮，红绿表示涨跌，灰色表示平盘。放大后悬停查看代码和涨跌幅，点击或轻触查看详情。缺少总部资料时按地区或行业估算位置。可在「图层」中切换到行业聚落。',
+      '每个行情点代表一只股票，市值越大点越大，缺市值时用最小点。涨跌幅绝对值越大越亮，红绿表示涨跌，灰色表示平盘。放大后悬停查看股票名称，点击或轻触查看代码、涨跌幅等详情。缺少总部资料时按地区或行业估算位置。可在「图层」中切换到行业聚落。',
     dataSources: '行情来自新浪财经、Yahoo Finance，可能延迟或缺失。',
     credits: '致谢与数据来源',
     creditsPath: '#致谢与数据来源',
@@ -308,7 +272,7 @@ export const messages = {
     profileLink: '52JDK on GitHub',
     repoLink: 'GitHub repository 52JDK/stock-planet',
     helpGlobe:
-      'Larger dots mean larger market caps. Missing caps use the smallest dot. Brighter dots mean larger absolute percentage moves. Zoom in and hover for its ticker and price change. Click or tap for details. Missing headquarters locations are approximated by region or sector. Switch to industry clusters in Layers.',
+      'Larger dots mean larger market caps. Missing caps use the smallest dot. Brighter dots mean larger absolute percentage moves. Zoom in and hover for the stock name. Click or tap for the ticker, price change and other details. Missing headquarters locations are approximated by region or sector. Switch to industry clusters in Layers.',
     dataSources: 'Quotes from Sina Finance and Yahoo Finance may be delayed or incomplete.',
     credits: 'Credits and data sources',
     creditsPath: '/blob/main/README.en.md#acknowledgements-and-data-sources',

@@ -18,7 +18,7 @@ export function Search({
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const results = useMemo(() => searchTargets(data, value), [data, value])
+  const results = useMemo(() => searchTargets(data, value), [data, data.stocks, value])
   const clear = () => {
     setOpen(false)
     setValue('')
