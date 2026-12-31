@@ -27,6 +27,30 @@ class QuoteTests(unittest.TestCase):
         self.row = {"code": "TEST", "price": 12, "pct": 1}
         self.store.save_market_quotes("US", "major", [self.row], "yfinance", "2025-01-01T00:00:00Z")
 
+    def test_shanghai_2027_sessions(self):
+        from datetime import datetime
+
+        for stamp, expected in [
+            ("2027-01-01T02:00:00Z", False),
+            ("2027-01-04T02:00:00Z", True),
+            ("2027-01-04T04:00:00Z", False),
+            ("2027-01-04T06:00:00Z", True),
+            ("2027-02-08T06:00:00Z", False),
+            ("2027-02-15T06:00:00Z", True),
+            ("2027-10-07T06:00:00Z", False),
+            ("2027-10-08T06:00:00Z", True),
+        ]:
+            with patch.object(quotes, "datetime") as clock:
+                clock.now.return_value = datetime.fromisoformat(stamp)
+                self.assertEqual(quotes.market_open("CN"), expected, stamp)
+        self.assertFalse(quotes.calendar_unknown("CN", datetime.fromisoformat("2027-01-04T02:00:00Z")))
+
+    def test_missing_calendar_still_schedules_probes(self):
+        now = quotes.parse_iso("2027-01-04T03:00:00Z")
+        meta = {"VN": {"count": 1, "lastUpdated": "2027-01-04T02:25:00Z", "lastAttempt": None}}
+        with patch.object(quotes, "MARKET_ORDER", ["VN"]):
+            self.assertEqual(quotes.select_due_markets(meta, set(), now), ([], ["VN"]))
+
     def test_bootstrap_keeps_due_markets_and_respects_retry_backoff(self):
         def fetch(mid):
             if mid == "VN":

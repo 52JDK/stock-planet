@@ -241,8 +241,42 @@ def finite(value) -> bool:
 
 def _calendar(code: str):
     if code not in _calendar_cache:
-        _calendar_cache[code] = xcals.get_calendar(code)
+        calendar = xcals.get_calendar(code)
+        if code == "XSHG" and calendar.last_session.year < 2027:
+            # SSE holiday notice, 2026-12-23. Use upstream dates once available.
+            # https://www.sse.com.cn/disclosure/dealinstruc/closed/
+            import pandas as pd
+            from exchange_calendars.exchange_calendar_xshg import XSHGExchangeCalendar
+
+            class Shanghai2027(XSHGExchangeCalendar):
+                @classmethod
+                def precomputed_holidays(cls):
+                    closures = pd.to_datetime([
+                        "2027-01-01", "2027-02-05", "2027-02-08", "2027-02-09",
+                        "2027-02-10", "2027-02-11", "2027-02-12", "2027-04-05",
+                        "2027-05-03", "2027-05-04", "2027-05-05", "2027-06-09",
+                        "2027-09-15", "2027-10-01", "2027-10-04", "2027-10-05",
+                        "2027-10-06", "2027-10-07",
+                    ])
+                    return pd.DatetimeIndex(super().precomputed_holidays()).union(closures)
+
+            calendar = Shanghai2027(end="2027-12-31")
+        _calendar_cache[code] = calendar
     return _calendar_cache[code]
+
+
+def calendar_unknown(market_id: str, moment: datetime) -> bool:
+    codes = CALENDARS.get(market_id)
+    if not codes:
+        return True
+    for code in codes:
+        try:
+            calendar = _calendar(code)
+            if moment.astimezone(calendar.tz).date() > calendar.last_session.date():
+                return True
+        except Exception:
+            return True
+    return False
 
 
 def market_open(market_id: str) -> bool:
@@ -812,6 +846,11 @@ def enrich_hk_sectors() -> int:
 def reload_snapshot() -> dict | None:
     global snapshot, last_error
     loaded = store.load_snapshot(MARKET_ORDER, open_markets(), SOURCE, now_iso())
+    if loaded:
+        moment = datetime.now(timezone.utc)
+        for mid, meta in loaded["marketMeta"].items():
+            if mid not in loaded["openMarkets"] and calendar_unknown(mid, moment):
+                meta["calendarUnknown"] = True
     with lock:
         snapshot = loaded
         if loaded is not None and not any(m["lastError"] for m in loaded["marketMeta"].values()):
@@ -886,7 +925,12 @@ def select_due_markets(
             continue
 
         is_open = mid in currently_open
-        interval = TIER_INTERVALS[cfg["tier"]]["open" if is_open else "closed"]
+        # A missing or expired calendar must not leave quotes on the overnight
+        # schedule indefinitely. Probe without claiming that trading is open.
+        moment = datetime.fromtimestamp(now_ts, timezone.utc)
+        probe = (not is_open and calendar_unknown(mid, moment)
+                 and (moment.weekday() < 5 or (mid == "EG" and moment.weekday() == 6)))
+        interval = TIER_INTERVALS[cfg["tier"]]["open" if is_open or probe else "closed"]
         age = (now_ts - last_upd) if last_upd is not None else float("inf")
         needs_post_close = False
         if not is_open and last_upd is not None:

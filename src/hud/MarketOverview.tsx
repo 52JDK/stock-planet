@@ -87,7 +87,13 @@ export function MarketOverview({
           <div className="market-overview-summary">
             <p className="inspector-meta">
               {market.count.toLocaleString()} {t.stocksUnit} ·{' '}
-              {market.open ? t.marketOpen : t.marketClosed}
+              {market.open
+                ? t.marketOpen
+                : feed?.marketMeta?.[market.id]?.calendarUnknown
+                  ? locale === 'zh'
+                    ? '交易状态待确认'
+                    : 'Session unconfirmed'
+                  : t.marketClosed}
               {age && (
                 <span title={updatedLabel || ''}>
                   {' '}

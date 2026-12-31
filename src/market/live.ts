@@ -22,6 +22,7 @@ export interface LiveQuote {
 export interface MarketMetaEntry {
   source?: string
   tier: 'major' | 'developed' | 'regional'
+  calendarUnknown?: boolean
   retained?: number
   count: number
   lastUpdated: string | null
