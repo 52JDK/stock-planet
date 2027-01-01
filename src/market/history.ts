@@ -7,7 +7,7 @@ export function isHistory(value: DailyHistory, currency: string) {
   return (
     value?.currency === currency &&
     Array.isArray(value.points) &&
-    value.points.length >= 2 &&
+    value.points.length >= 1 &&
     value.points.every(
       (point, i, rows) =>
         Array.isArray(point) &&

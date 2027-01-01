@@ -71,6 +71,26 @@ export function PriceChart({ stock, locale }: { stock: Stock; locale: Locale }) 
         )}
       </div>
     )
+  if (data.points.length === 1) {
+    const [day, close] = data.points[0]
+    return (
+      <section className="history-chart" aria-label={zh ? '历史收盘价' : 'Daily closes'}>
+        <p className="history-readout">
+          <span>
+            {day} · {zh ? '收盘' : 'Close'} <b>{price(close)}</b> {data.currency}
+          </span>
+        </p>
+        <p>
+          {zh
+            ? '目前只有一个收盘价，积累两个交易日后显示走势。'
+            : 'One daily close available. The chart needs two.'}
+        </p>
+        <div className="history-axis">
+          Yahoo Finance {data.stale && (zh ? ' · 旧缓存' : ' · Cached')}
+        </div>
+      </section>
+    )
+  }
   return <HistoryPlot data={data} locale={locale} />
 }
 

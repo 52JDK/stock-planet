@@ -70,6 +70,17 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(price_history.completed_closes(series, None, end.timestamp(), 1),
                          [("2025-01-01", 1234)])
 
+    def test_single_close_for_new_listing(self):
+        import pandas as pd
+        import price_history
+
+        with patch.object(price_history.yf, "Ticker") as ticker:
+            ticker.return_value.history.return_value = pd.DataFrame(
+                {"Close": [13.5]}, index=pd.date_range("2025-01-06", periods=1, tz="Asia/Shanghai"))
+            ticker.return_value.history_metadata = {"currency": "CNY", "symbol": "301698.SZ"}
+            data = price_history.fetch_history("301698.SZ", "CNY", {})
+            self.assertEqual(data["points"], [("2025-01-06", 13.5)])
+
     def test_history_cache_and_stale_fallback(self):
         import price_history
 

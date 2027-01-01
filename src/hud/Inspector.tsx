@@ -104,8 +104,8 @@ export function Inspector({
             </div>
             <div>
               <dt>{t.changePct}</dt>
-              <dd style={{ color: s.missing ? undefined : tint(s.pct) }}>
-                {s.missing ? '--' : change(s.pct)}
+              <dd style={{ color: s.missing || s.pct === 0 ? undefined : tint(s.pct) }}>
+                {s.missing ? '--' : s.pct === 0 ? '0.00%' : change(s.pct)}
               </dd>
             </div>
           </dl>

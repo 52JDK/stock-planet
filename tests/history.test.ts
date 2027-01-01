@@ -32,6 +32,8 @@ it('rejects duplicate dates, invalid prices and mismatched currencies', () => {
   const response = { currency: 'CNY', points, updated: '2026-01-01' }
   expect(isHistory(response, 'CNY')).toBe(true)
   expect(isHistory(response, 'USD')).toBe(false)
+  expect(isHistory({ ...response, points: [points[0]] }, 'CNY')).toBe(true)
+  expect(isHistory({ ...response, points: [] }, 'CNY')).toBe(false)
   expect(isHistory({ ...response, points: [points[0], points[0]] }, 'CNY')).toBe(false)
   expect(isHistory({ ...response, points: [points[0], ['2024-02-28', 0]] }, 'CNY')).toBe(false)
 })

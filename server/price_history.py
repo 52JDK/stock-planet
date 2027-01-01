@@ -49,7 +49,7 @@ def fetch_history(symbol, currency, subunits):
         return None
     regular = meta.get("currentTradingPeriod", {}).get("regular", {})
     points = completed_closes(frame["Close"], regular.get("end"), time.time(), scale)
-    if len(points) < 2:
+    if not points:
         return None
     return {
         "currency": unit,
@@ -73,6 +73,10 @@ def daily_history(store, market, code, currency, subunits):
         if time.time() >= _retry.get(key, 0) and _slots.acquire(False):
             try:
                 data = fetch_history(symbol, currency, subunits)
+                if data and previous and len(data["points"]) == 1 and len(previous["points"]) > 1:
+                    # A single close is valid for a new listing, but not a replacement
+                    # for a cached history when the provider returns a partial result.
+                    data = None
                 if data and (not previous or data["points"][-1][0] >= previous["points"][-1][0]):
                     store.save_history(market, code, time.time(), json.dumps(data, separators=(",", ":")))
                     _retry.pop(key, None)
