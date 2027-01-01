@@ -5,6 +5,7 @@ import json
 import shutil
 import sqlite3
 import time
+import threading
 import zlib
 from contextlib import closing
 from datetime import datetime, timezone
@@ -90,12 +91,60 @@ def capture(path: Path, snapshot: dict, now: float | None = None) -> int:
 def replay(path: Path, market: str, at: str) -> dict | None:
     """Read the latest observation at or before a UTC ISO timestamp."""
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        result = db.execute("""SELECT captured, session, source, payload FROM samples
-            WHERE market = ? AND captured <= ? ORDER BY captured DESC LIMIT 1""",
-                            (market, utc(at))).fetchone()
+        item = _sample(db, market, utc(at))
+    if not item:
+        return None
+    fields, rows = item.pop("fields"), item.pop("rows")
+    return {**item, "quotes": [dict(zip(fields, row)) for row in rows]}
+
+
+def _sample(db, market, at):
+    result = db.execute("""SELECT captured, session, source, payload FROM samples
+        WHERE market = ? AND captured <= ? ORDER BY captured DESC LIMIT 1""",
+                        (market, at)).fetchone()
     if not result:
         return None
     stamp, session, source, payload = result
-    data = json.loads(zlib.decompress(payload))
     return {"market": market, "captured": stamp, "session": session, "source": source,
-            "quotes": [dict(zip(data["fields"], row)) for row in data["rows"]]}
+            **json.loads(zlib.decompress(payload))}
+
+
+_slots = threading.BoundedSemaphore(3)
+
+
+def replay_request(path, allowed, query):
+    """Return the small time index, or only the requested markets at a real observation."""
+    if query:
+        if set(query) != {"at", "markets"} or any(len(v) != 1 for v in query.values()):
+            return 400, {}
+        at = query["at"][0]
+        markets = query["markets"][0].split(",")
+        if (len(markets) > len(allowed) or len(markets) != len(set(markets))
+                or not set(markets).issubset(allowed)):
+            return 400, {}
+        try:
+            if len(at) != 24 or at != utc(at):
+                return 400, {}
+        except (ValueError, OverflowError):
+            return 400, {}
+    if not path.exists():
+        return (404, {}) if query else (200, {"events": []})
+    if not _slots.acquire(False):
+        return 503, {}
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            db.execute("BEGIN")
+            if not query:
+                rows = db.execute("SELECT captured, market FROM samples ORDER BY captured")
+                return 200, {"events": [(t, m) for t, m in rows if m in allowed]}
+            if not db.execute("SELECT 1 FROM samples WHERE captured=? LIMIT 1", (at,)).fetchone():
+                return 404, {}
+            samples = [_sample(db, mid, at) for mid in markets]
+            if None in samples:
+                return 404, {}
+            return 200, {"samples": samples}
+    except (sqlite3.Error, ValueError, zlib.error, OSError) as exc:
+        print(f"[replay] {type(exc).__name__}", flush=True)
+        return 503, {}
+    finally:
+        _slots.release()

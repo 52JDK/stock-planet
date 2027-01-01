@@ -155,15 +155,15 @@ export function createLights(
         const sample = m.stocks.filter((s) => !s.missing && !s.retainedAt && Number.isFinite(s.pct))
         m.pct = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
       }
-      m.show = m.stocks.some((s) => matchesSpotlight(s, state))
+      m.show = m.stocks.some((s) => !s.missing && matchesSpotlight(s, state))
     }
     for (const s of ALL_STOCKS) {
       const i = s.idx,
         mark = markers.get(s)
-      s.active = matchesSpotlight(s, state)
+      s.active = !s.missing && matchesSpotlight(s, state)
       const lit = direction(s.pct)
-      const lum = getNightLuminance(s, state)
-      const size = getCapSize(s)
+      const lum = s.missing ? 0 : getNightLuminance(s, state)
+      const size = s.missing ? 0 : getCapSize(s)
       lightColAttr.setXYZ(i, lit.r, lit.g, lit.b)
       lightAlphaAttr.setX(i, lum)
       lightSizeAttr.setX(i, size)
@@ -173,9 +173,10 @@ export function createLights(
       }
     }
     lightColAttr.needsUpdate = lightAlphaAttr.needsUpdate = lightSizeAttr.needsUpdate = true
-    const customWatch = ALL_STOCKS.filter((s) => s.isWatch && !markers.has(s))
+    const customWatch = ALL_STOCKS.filter((s) => !s.missing && s.isWatch && !markers.has(s))
     const candidates = ALL_STOCKS.filter(
       (s) =>
+        !s.missing &&
         !s.isWatch &&
         !markers.has(s) &&
         (state.spotlight === 'all' ? s.tier === 3 || s.idx % 10 === 0 : s.active),
@@ -184,6 +185,7 @@ export function createLights(
       ? observed.c.items
           .filter(
             (s) =>
+              !s.missing &&
               s !== observed &&
               (s.active || (state.spotlight === 'all' && (s.tier > 1 || (s.turnoverRank ?? 1) < 0.1))),
           )

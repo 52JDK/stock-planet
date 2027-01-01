@@ -1,6 +1,6 @@
 # 股票星球行情服务
 
-生产环境用 systemd 运行独立的 Python 发布进程。Nginx 提供只读行情 JSON，并将 /api/history 和 /api/company 限流后转发至 127.0.0.1:8788。数据库存放在站点目录之外。前端部署和行情服务部署分开进行。
+生产环境用 systemd 运行独立的 Python 发布进程。Nginx 提供只读行情 JSON，并将 `/api/history`、`/api/company` 和 `/api/replay` 限流后转发至 127.0.0.1:8788。数据库存放在站点目录之外。前端部署和行情服务部署分开进行。
 
 ## 更新服务
 
@@ -31,6 +31,10 @@ if sample:
     print(sample["session"], sample["captured"], len(sample["quotes"]))
 PY
 ```
+
+## 回放接口
+
+仅将 `GET /api/replay` 代理到本地详情服务，与其他只读接口共用限流规则。默认返回可用的 `[UTC 采集时间, 市场代码]` 列表。指定 `at`（列表中的精确 UTC 时间）和 `markets`（逗号分隔的市场代码）后，返回各市场截至该时点的最后一份样本，`fields` 标明 `rows` 的列顺序。目标样本已被清理时返回 404，重新读取时间轴即可。接口不提供数据库文件或任意 SQL 查询。
 
 ## 详情服务
 

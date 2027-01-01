@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef, type CSSProperties } from 'react'
 import { useStore } from 'zustand'
 import { introDuration } from './engine/dawn'
 import { createPlanet, type Planet } from './engine/planet'
@@ -19,6 +19,7 @@ import { Watchlist, type WatchMode } from './hud/Watchlist'
 import { marketBreadth } from './market/summary'
 import { Search } from './hud/Search'
 import { Inspector } from './hud/Inspector'
+import { ReplayBar } from './hud/ReplayBar'
 import { Dock, type Action } from './hud/Dock'
 
 const spotKeys = ['all', 'leader', 'surge', 'inflow'] as const
@@ -40,7 +41,13 @@ export default function App() {
   const [{ preference, store, data, initialMode, savedWatch }] = useState(setup)
   const state = useStore(store)
   const t = messages[state.locale]
-  const [feed, setFeed] = useState<FeedState>({ status: 'loading' })
+  const [liveFeed, setFeed] = useState<FeedState>({ status: 'loading' })
+  const [archiveFeed, setArchiveFeed] = useState<FeedState>()
+  const feed = archiveFeed ?? liveFeed
+  const latest = useRef<LiveSnapshot | null>(null)
+  const replayActive = useRef(false)
+  const previousFrame = useRef<LiveSnapshot | null>(null)
+  const [archiveBase, setArchiveBase] = useState<LiveSnapshot | null>(null)
   const [watchMode, setWatchMode] = useState<WatchMode>(initialMode)
   const [overviewOpen, setOverviewOpen] = useState(true)
   const { watched, breadth } = useMemo(
@@ -57,6 +64,55 @@ export default function App() {
   const [failure, setFailure] = useState(false)
   const [duration] = useState(() => introDuration(store.getState().calm))
   const [launched, setLaunched] = useState(duration === 0)
+
+  const showSnapshot = useCallback(
+    (snapshot: LiveSnapshot, previous?: LiveSnapshot) => {
+      const result = applyLiveSnapshot(
+        data,
+        snapshot,
+        watchKeys.current,
+        store.getState().geoLayout,
+        previous,
+      )
+      if (result.rebuilt) engine.current?.rebuild()
+      store.setState((s) => ({ revision: s.revision + 1 }))
+    },
+    [data, store],
+  )
+
+  const showFrame = useCallback(
+    (snapshot: LiveSnapshot) => {
+      if (!replayActive.current) return
+      showSnapshot(snapshot, previousFrame.current ?? undefined)
+      previousFrame.current = snapshot
+      const total = Object.values(snapshot.marketMeta ?? {}).reduce((sum, m) => sum + m.count, 0)
+      setArchiveFeed({
+        status: 'live',
+        replayAt: snapshot.asOf,
+        asOf: snapshot.asOf,
+        source: snapshot.source,
+        marketMeta: snapshot.marketMeta,
+        populatedMarkets: snapshot.populatedMarkets,
+        totalMarkets: snapshot.totalMarkets,
+        total,
+      })
+    },
+    [showSnapshot],
+  )
+
+  function toggleReplay() {
+    if (!latest.current) return
+    if (replayActive.current) {
+      replayActive.current = false
+      previousFrame.current = null
+      showSnapshot(latest.current)
+      setArchiveFeed(undefined)
+      setArchiveBase(null)
+    } else {
+      replayActive.current = true
+      setArchiveBase(latest.current)
+    }
+  }
 
   useEffect(() => {
     if (launched || failure) return
@@ -186,16 +242,10 @@ export default function App() {
           return
         }
         const firstCheck = base && !fallback && !current
-        const result = applyLiveSnapshot(
-          data,
-          snapshot,
-          watchKeys.current,
-          store.getState().geoLayout,
-          current,
-        )
+        // Poll normally during playback, but only the timeline may change the scene.
+        if (!previousFrame.current) showSnapshot(snapshot, current)
+        latest.current = snapshot
         if (base && !fallback) current = snapshot as Awaited<ReturnType<typeof readFeed>>
-        if (result.rebuilt) engine.current?.rebuild()
-        store.setState((s) => ({ revision: s.revision + 1 }))
         const populated = snapshot.populatedMarkets ?? Object.keys(snapshot.markets).length
         const totalMarkets = snapshot.totalMarkets ?? data.markets.length
         setFeed({
@@ -209,7 +259,7 @@ export default function App() {
           open: snapshot.openMarkets || [],
           populatedMarkets: populated,
           totalMarkets,
-          total: result.total,
+          total: Object.values(snapshot.markets).reduce((n, rows) => n + rows.length, 0),
         })
         pollTimer = window.setTimeout(
           () => void loadSnapshot(),
@@ -245,7 +295,7 @@ export default function App() {
       controller?.abort()
       window.clearTimeout(pollTimer)
     }
-  }, [data, store])
+  }, [data, store, showSnapshot])
 
   function notify(message: string) {
     store.setState({ message })
@@ -326,17 +376,20 @@ export default function App() {
     feed.populatedMarkets < feed.totalMarkets
   const issue = feed.error === 'heartbeat' ? t.noHeartbeat : feed.error ? t.retrying : ''
   const warning = live && (issue || (feed.stale?.length ? t.delayed(feed.stale.length) : ''))
-  const badge =
-    warning ||
-    (syncing
-      ? t.badgeSyncing(feed.populatedMarkets!, feed.totalMarkets!)
-      : live
-        ? t.badgeLive
-        : feed.status === 'loading'
-          ? t.badgeLoading
-          : t.badgeOffline)
+  const badge = feed.replayAt
+    ? state.locale === 'zh'
+      ? '历史回放'
+      : 'Replay'
+    : warning ||
+      (syncing
+        ? t.badgeSyncing(feed.populatedMarkets!, feed.totalMarkets!)
+        : live
+          ? t.badgeLive
+          : feed.status === 'loading'
+            ? t.badgeLoading
+            : t.badgeOffline)
   const badgeTitle = live
-    ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.stale?.length ? ` · ${t.staleHint} · ${feed.stale.join(', ')}` : ''}${feed.heartbeatAt ? ` · ${t.heartbeat} ${new Date(feed.heartbeatAt).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}` : ''}${issue ? ` · ${issue}` : ''}`
+    ? `${feed.source} · ${(feed.total ?? data.stocks.length).toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.stale?.length ? ` · ${t.staleHint} · ${feed.stale.join(', ')}` : ''}${feed.heartbeatAt ? ` · ${t.heartbeat} ${new Date(feed.heartbeatAt).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}` : ''}${issue ? ` · ${issue}` : ''}`
     : feed.error || t.badgeOfflineHint
 
   return (
@@ -374,7 +427,7 @@ export default function App() {
       <header className="hud-chrome fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="hud-glass rounded-full px-3.5 py-1.5 flex items-center gap-2.5 pointer-events-auto">
           <span
-            className={`w-2 h-2 rounded-full live-dot ${warning || !live ? 'bg-amber-400' : 'bg-rose-400'}`}
+            className={`w-2 h-2 rounded-full live-dot ${feed.replayAt ? 'bg-sky-400' : warning || !live ? 'bg-amber-400' : 'bg-rose-400'}`}
           />
           <span className="text-xs font-semibold tracking-wider text-white">{t.brand}</span>
           <span
@@ -441,7 +494,19 @@ export default function App() {
       </header>
       <Dock
         state={state}
-        total={data.stocks.length}
+        total={feed.total ?? data.stocks.length}
+        toggleReplay={toggleReplay}
+        timeline={
+          archiveBase ? (
+            <ReplayBar
+              base={archiveBase}
+              locale={state.locale}
+              feed={feed}
+              apply={showFrame}
+              close={toggleReplay}
+            />
+          ) : null
+        }
         feed={feed}
         markets={data.markets}
         breadth={breadth}

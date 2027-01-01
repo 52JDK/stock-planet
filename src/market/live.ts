@@ -50,6 +50,7 @@ export interface LiveSnapshot {
 }
 
 export interface FeedState {
+  replayAt?: string
   heartbeatAt?: string
   marketMeta?: Record<string, MarketMetaEntry>
   status: 'loading' | 'live' | 'offline'

@@ -428,11 +428,11 @@ export function syncUniverseFromSnapshot(
       ) {
         rankTurnover(market.stocks, rates)
       }
-      market.count = market.stocks.length
+      market.count = snapshot.marketMeta?.[market.id]?.count ?? market.stocks.length
       market.open = openSet.has(market.id)
       market.index = snapshot.indices?.[market.id]
       if (market.index) market.pct = market.index.pct
-      market.lastUpdated = snapshot.marketMeta?.[market.id]?.lastUpdated ?? snapshot.asOf
+      market.lastUpdated = market.count ? (snapshot.marketMeta?.[market.id]?.lastUpdated ?? snapshot.asOf) : null
       total += market.stocks.length
     }
     return { applied: true as const, rebuilt: false as const, total }
@@ -538,11 +538,11 @@ export function syncUniverseFromSnapshot(
     spaceSectorDots(market)
     placeHeadquarters(market)
 
-    market.count = market.stocks.length
+    market.count = snapshot.marketMeta?.[market.id]?.count ?? market.stocks.length
     market.open = openSet.has(market.id)
     market.index = snapshot.indices?.[market.id]
     if (market.index) market.pct = market.index.pct
-    market.lastUpdated = snapshot.marketMeta?.[market.id]?.lastUpdated ?? snapshot.asOf
+    market.lastUpdated = market.count ? (snapshot.marketMeta?.[market.id]?.lastUpdated ?? snapshot.asOf) : null
   }
 
   data.stocks = allStocks

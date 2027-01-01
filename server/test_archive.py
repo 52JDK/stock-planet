@@ -35,6 +35,33 @@ class ArchiveTests(unittest.TestCase):
         archive.capture(self.path, self.snap, self.now + 91 * archive.DAY)
         self.assertIsNone(archive.replay(self.path, "CN", latest))
 
+    def test_replay_endpoint_is_read_only_and_never_looks_ahead(self):
+        def request(**params):
+            return archive.replay_request(self.path, ["CN", "HK"], params)
+
+        self.assertEqual(request(), (200, {"events": []}))
+        self.assertFalse(self.path.exists())
+        archive.capture(self.path, self.snap, self.now)
+        first = archive.utc(self.start)
+        self.meta["lastUpdated"] = "2027-01-04T01:33:00Z"
+        self.row["price"] = 15
+        self.snap["markets"]["HK"] = [self.row]
+        self.snap["marketMeta"]["HK"] = self.meta
+        archive.capture(self.path, self.snap, self.now + 180)
+        events = request()[1]["events"]
+        self.assertEqual(len(events), 3)
+        self.assertEqual(events[0], (first, "CN"))
+        self.assertEqual(request(at=[first], markets=["HK"])[0], 404)
+        sample = request(at=[first], markets=["CN"])[1]["samples"][0]
+        self.assertEqual(sample["rows"][0][sample["fields"].index("price")], 11.4)
+        result = request(at=[events[-1][0]], markets=["CN,HK"])[1]["samples"]
+        self.assertEqual([sample["market"] for sample in result], ["CN", "HK"])
+        for ids in ("CN,CN", "other", "", "CN,HK,CN"):
+            self.assertEqual(request(at=[first], markets=[ids])[0], 400)
+        self.assertEqual(request(at=["bad"], markets=["CN"])[0], 400)
+        self.assertEqual(request(at=[first, first], markets=["CN"])[0], 400)
+        self.assertEqual(request(at=["2027-01-04T01:31:00.000Z"], markets=["CN"])[0], 404)
+
     def test_failures_and_unverified_dates(self):
         self.meta["lastError"] = "offline"
         self.assertEqual(archive.capture(self.path, self.snap, self.now), 0)

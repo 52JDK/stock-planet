@@ -28,7 +28,7 @@ export function pickStock(
   let top: Stock | null = null
   let limit = radius * radius
   for (const stock of stocks) {
-    if (filtered && !stock.active) continue
+    if (stock.missing || (filtered && !stock.active)) continue
     const xy = project(stock.pos)
     if (!xy) continue
     const distance = (xy[0] - x) ** 2 + (xy[1] - y) ** 2

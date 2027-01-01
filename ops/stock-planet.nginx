@@ -19,7 +19,7 @@ server {
     gzip_types application/json;
     gzip_vary on;
     gzip_comp_level 4;
-    location ~ ^/api/(company|history)$ {
+    location ~ ^/api/(company|history|replay)$ {
         limit_except GET { deny all; }
         limit_req zone=stock_details burst=12 nodelay;
         limit_req_status 429;

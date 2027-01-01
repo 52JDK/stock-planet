@@ -15,7 +15,7 @@ varying float vExtent;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.);
   float viewCos = dot(normalize(position), normalize(cameraPosition - position));
-  if (viewCos < -.04) {
+  if (aSize <= 0. || viewCos < -.04) {
     gl_PointSize = 0.;
     gl_Position = vec4(2., 2., 2., 1.);
     return;

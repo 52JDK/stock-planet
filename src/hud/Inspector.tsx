@@ -124,7 +124,9 @@ export function Inspector({
           </header>
           <dl className="inspector-quote" aria-label={t.inspectorSnapshot}>
             <div>
-              <dt className="sr-only">{t.latestPrice}</dt>
+              <dt className="sr-only">
+                {feed?.replayAt ? (zh ? '历史价格' : 'Historical price') : t.latestPrice}
+              </dt>
               <dd className="quote-price">
                 {s.missing ? '—' : formatPrice(s.price)} <small>{s.currency || s.m.currency}</small>
               </dd>
@@ -154,17 +156,28 @@ export function Inspector({
             )}
             {s.missing && (
               <p className="text-xs text-amber-300">
-                {t.dataLabel} · {t.dataMissing}
+                {feed?.replayAt
+                  ? zh
+                    ? '该时点暂无这只股票的记录'
+                    : 'No quote at this time'
+                  : t.dataLabel + ' · ' + t.dataMissing}
               </p>
             )}
-            <StockDetails
-              key={s.key}
-              stock={s}
-              locale={locale}
-              onSelect={onSelect}
-              meta={meta}
-              showSession={!!meta && !meta.calendarUnknown && !meta.lastError && !feed?.error}
-            />
+            {feed?.replayAt ? (
+              <p className="replay-caption">
+                {zh ? '历史回放' : 'Replay'} ·{' '}
+                {new Date(feed.replayAt).toLocaleString(zh ? 'zh-CN' : 'en-US', { hour12: false })}
+              </p>
+            ) : (
+              <StockDetails
+                key={s.key}
+                stock={s}
+                locale={locale}
+                onSelect={onSelect}
+                meta={meta}
+                showSession={!!meta && !meta.calendarUnknown && !meta.lastError && !feed?.error}
+              />
+            )}
             <dl className="inspector-metrics" data-wide={!zh || s.m.id !== 'CN'}>
               <div>
                 <dt>{t.marketCap}</dt>

@@ -41,7 +41,7 @@ from profiles import company_profile
 from price_history import daily_history
 from db import DEFAULT_DB_PATH, QuoteStore
 from publish import heartbeat, publish
-from archive import capture
+from archive import capture, replay_request
 from geo_hq import CN_PROVINCE_NODES, resolve_cn_city
 
 BASE = Path(__file__).resolve().parent
@@ -1128,6 +1128,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/replay":
+            query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+            self.send_json(*replay_request(DB_PATH.with_name("archive.db"), MARKET_ORDER, query))
+            return
         if path in ("/api/company", "/api/history"):
             query = parse_qs(urlparse(self.path).query)
             market = query.get("market", [""])[0]

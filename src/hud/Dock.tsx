@@ -1,7 +1,8 @@
 import { labelModes, type LabelMode, type HUDState, type Preset } from '../store'
 import { useRef, type ReactNode } from 'react'
 import type { Market } from '../market/types'
-import type { FeedState } from '../market/live'
+import { ReplayIcon } from './ReplayBar'
+import { hasDetailsApi, type FeedState } from '../market/live'
 import { change, tint, marketAlias } from '../market/filters'
 import type { marketBreadth } from '../market/summary'
 import { marketDisplayName, messages } from '../i18n'
@@ -34,6 +35,8 @@ interface Props {
   total: number
   feed: FeedState
   inspector: ReactNode
+  timeline: ReactNode
+  toggleReplay: () => void
   markets: Market[]
   breadth: ReturnType<typeof marketBreadth>
   overviewOpen: boolean
@@ -50,6 +53,8 @@ export function Dock({
   total,
   feed,
   inspector,
+  timeline,
+  toggleReplay,
   markets,
   breadth,
   overviewOpen,
@@ -78,6 +83,7 @@ export function Dock({
   return (
     <>
       <footer className="hud-chrome fixed bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[96vw] pointer-events-auto">
+        {timeline}
         <div className="hud-glass dock-bar">
           <div className="global-breadth" title={t.globalFlatTitle(flat)}>
             <span>{t.global}</span>
@@ -157,7 +163,7 @@ export function Dock({
                               {m.count > 0 ? (
                                 <b style={{ color: tint(m.pct) }}>{change(m.pct)}</b>
                               ) : (
-                                <small>{t.pendingSync}</small>
+                                <small>{feed.replayAt ? '—' : t.pendingSync}</small>
                               )}
                             </button>
                           )
@@ -284,6 +290,19 @@ export function Dock({
                 </>
               )}
             </Flyout>
+            {hasDetailsApi && !timeline && (
+              <button
+                type="button"
+                className="dock-btn replay-trigger"
+                disabled={!live}
+                onClick={toggleReplay}
+                aria-label={state.locale === 'zh' ? '时光回溯' : 'Replay'}
+                title={state.locale === 'zh' ? '时光回溯' : 'Replay'}
+              >
+                <ReplayIcon />
+                <span>{state.locale === 'zh' ? '时光回溯' : 'Replay'}</span>
+              </button>
+            )}
             <button
               id="help"
               aria-label={t.helpAria}

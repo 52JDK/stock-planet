@@ -88,26 +88,34 @@ export function MarketOverview({
       </div>
       {market.count === 0 ? (
         <p className="inspector-meta">
-          {feed?.marketMeta?.[market.id]?.lastError
-            ? t.marketFailed
-            : feed?.status === 'offline'
-              ? t.marketOffline
-              : t.marketSyncing}
+          {feed?.replayAt
+            ? zh
+              ? '该时点暂无本市场记录'
+              : 'No samples yet for this market'
+            : feed?.marketMeta?.[market.id]?.lastError
+              ? t.marketFailed
+              : feed?.status === 'offline'
+                ? t.marketOffline
+                : t.marketSyncing}
         </p>
       ) : (
         <>
           <div className="market-overview-summary">
             <p className="inspector-meta">
               {market.count.toLocaleString()} {t.stocksUnit} ·{' '}
-              {feed?.error || meta?.lastError
-                ? t.staleHint
-                : market.open
-                  ? t.marketOpen
-                  : feed?.marketMeta?.[market.id]?.calendarUnknown
-                    ? locale === 'zh'
-                      ? '交易状态待确认'
-                      : 'Session unconfirmed'
-                    : t.marketClosed}
+              {feed?.replayAt
+                ? zh
+                  ? '历史回放'
+                  : 'Replay'
+                : feed?.error || meta?.lastError
+                  ? t.staleHint
+                  : market.open
+                    ? t.marketOpen
+                    : feed?.marketMeta?.[market.id]?.calendarUnknown
+                      ? locale === 'zh'
+                        ? '交易状态待确认'
+                        : 'Session unconfirmed'
+                      : t.marketClosed}
               {market.open && !feed?.error && !meta?.lastError && age && (
                 <span title={updatedLabel || ''}>
                   {' '}

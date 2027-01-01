@@ -411,6 +411,7 @@ export function createLabels(
       if (
         !xy ||
         Math.hypot(xy[0] - pointer.x, xy[1] - pointer.y) > max(6, coreRadius(hoveredStock, xy)) ||
+        hoveredStock.missing ||
         (state.spotlight !== 'all' && !hoveredStock.active)
       ) {
         hoveredStock = null
