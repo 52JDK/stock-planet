@@ -12,6 +12,26 @@
 
 新实例上线前用同一服务用户和数据库路径执行一次 `server/quotes.py --bootstrap-all --export /var/lib/stock-planet/seed.json` 初始化所有市场。不要在后台发布进程运行时并行初始化。域名使用 A 记录，公网 IP 变更后需更新解析。
 
+## 采集心跳和历史快照
+
+行情调度循环正常完成后，约每 30 秒更新清单的 `heartbeatAt`，不改变行情版本和入库时间。耗时采集可能延长间隔。网页发现心跳缺失或超过 3 分钟时提示采集延迟。盘中从最近开市、午休结束或成功同步起算，超过两个刷新周期未更新会标记该市场。收盘 7 分钟后仍缺少收盘 2 分钟后采集的记录时也会标记。以上检查无法识别上游成功返回的陈旧报价。
+
+发布时一并安装 `server/archive.py`。此模块在 `market.db` 同目录创建独立的 `archive.db`，不要放进站点目录。首次保存已有成功样本，随后按市场去重，只保存有效行，成交额单位为亿本币。保存近 7 天的变化记录，之后每个交易日保留最后一份至 90 天。没有可靠交易日历时，交易日为空，仅按 UTC 采集日清理。单库上限 1 GiB，接近上限提前淘汰旧记录，磁盘剩余不足 2 GiB 时跳过归档。定期查看 `journalctl -u stock-planet` 中的 `[archive]` 日志。
+
+在服务器端按时间读取最近一份 A 股记录（使用含时区的 ISO 时间）：
+
+```sh
+cd /opt/stock-planet/server
+sudo -u stockplanet ../venv/bin/python -B - <<'PY'
+from datetime import datetime, timezone
+from pathlib import Path
+from archive import replay
+sample = replay(Path("/var/lib/stock-planet/archive.db"), "CN", datetime.now(timezone.utc).isoformat())
+if sample:
+    print(sample["session"], sample["captured"], len(sample["quotes"]))
+PY
+```
+
 ## 详情服务
 
 `QUOTE_DETAILS_PORT` 控制本机监听端口。只允许查询当前行情名单中的股票。升级时一并安装 `cn_companies.py`、`profiles.py`、`price_history.py` 和对应的数据库模块。线上前端使用 `VITE_QUOTE_API_URL` 读取详情，行情仍使用 `VITE_MARKET_FEED`。部署后核对行业匹配数量、日线和档案响应，并确认 Nginx 未代理健康检查或数据库路径。

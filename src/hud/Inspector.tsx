@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { compareStocks } from '../market/compare'
 import { CompanyProfile } from './CompanyProfile'
 import type { Market, Stock } from '../market/types'
-import { turnoverLabel, hasDetailsApi, type FeedState } from '../market/live'
+import { turnoverLabel, hasDetailsApi, type FeedState, type MarketMetaEntry } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
@@ -162,6 +162,7 @@ export function Inspector({
               stock={s}
               locale={locale}
               onSelect={onSelect}
+              meta={meta}
               showSession={!!meta && !meta.calendarUnknown && !meta.lastError && !feed?.error}
             />
             <dl className="inspector-metrics" data-wide={!zh || s.m.id !== 'CN'}>
@@ -176,9 +177,10 @@ export function Inspector({
                     ? '--'
                     : locale === 'en'
                       ? `${(s.turnover * 1e8).toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 })} ${s.currency || s.m.currency}`
-                      : s.m.id === 'CN'
-                        ? `${s.turnover} 亿`
-                        : `${s.turnover} 亿 ${s.currency || s.m.currency}`}
+                      : (s.turnover * 1e8).toLocaleString('zh-CN', {
+                          notation: 'compact',
+                          maximumFractionDigits: 2,
+                        }) + (s.m.id === 'CN' ? '' : ' ' + (s.currency || s.m.currency))}
                 </dd>
               </div>
             </dl>
@@ -213,7 +215,9 @@ function StockDetails({
   locale,
   onSelect,
   showSession,
+  meta,
 }: {
+  meta?: MarketMetaEntry
   stock: Stock
   showSession: boolean
   locale: Locale
@@ -248,7 +252,12 @@ function StockDetails({
       <div className="detail-panel">
         {hasDetailsApi && (
           <div hidden={tab !== 'history'}>
-            <PriceChart stock={stock} locale={locale} />
+            <PriceChart
+              stock={stock}
+              locale={locale}
+              sessionClose={meta?.sessionClose}
+              sessionDate={meta?.sessionDate}
+            />
           </div>
         )}
         {tab === 'history' ? null : tab === 'profile' ? (

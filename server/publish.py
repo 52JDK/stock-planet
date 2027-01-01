@@ -17,6 +17,14 @@ def atomic(path, payload):
     pending.replace(path)
 
 
+def heartbeat(directory: Path, stamp: str) -> None:
+    """The scheduler is progressing even when no markets have changed."""
+    path = directory / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+    manifest["heartbeatAt"] = stamp
+    atomic(path, encode(manifest))
+
+
 def publish(directory: Path, snapshot: dict) -> None:
     chunks = directory / "markets"
     chunks.mkdir(parents=True, exist_ok=True)
@@ -38,8 +46,12 @@ def publish(directory: Path, snapshot: dict) -> None:
     manifest["revision"] = hashlib.sha256(encode(manifest)).hexdigest()[:24]
     current = directory / "manifest.json"
     body = encode(manifest)
-    if current.exists() and current.read_bytes() == body and (directory / "snapshot.json").exists():
-        return
+    if current.exists() and (directory / "snapshot.json").exists():
+        try:
+            if json.loads(current.read_bytes()).get("revision") == manifest["revision"]:
+                return
+        except (ValueError, AttributeError):
+            pass  # Repair a corrupt manifest on the next publish.
     atomic(directory / "snapshot.json", encode({**manifest, "markets": snapshot["markets"]}))
     atomic(current, body)
     # Keep old chunks for clients already fetching the previous revision.

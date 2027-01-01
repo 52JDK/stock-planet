@@ -40,7 +40,8 @@ import cn_companies
 from profiles import company_profile
 from price_history import daily_history
 from db import DEFAULT_DB_PATH, QuoteStore
-from publish import publish
+from publish import heartbeat, publish
+from archive import capture
 from geo_hq import CN_PROVINCE_NODES, resolve_cn_city
 
 BASE = Path(__file__).resolve().parent
@@ -372,7 +373,7 @@ def fetch_cn() -> list[dict]:
                 "name": str(_pick(item, "名称", "name") or code).strip(),
                 "price": round(price_val, 3),
                 "pct": round(float(pct), 2),
-                "turnover": round(max(0.0, float(amount)) / 1e8, 2) if finite(amount) else 0.0,
+                "turnover": round(max(0.0, float(amount)) / 1e8, 6) if finite(amount) else 0.0,
                 "market_cap": 0.0,
                 "currency": "CNY",
                 "sector": "",
@@ -422,7 +423,7 @@ def fetch_hk_sina() -> list[dict]:
                 "name": name,
                 "price": round(price_val, 3),
                 "pct": round(float(pct), 2),
-                "turnover": round(max(0.0, turnover), 2),
+                "turnover": round(max(0.0, turnover), 6),
                 "market_cap": 0.0,
                 "currency": "HKD",
                 "sector": "",
@@ -468,7 +469,7 @@ def _parse_screener_quote(market_id: str, cfg: dict, item: dict, sector: str) ->
         "name": name,
         "price": round(price_val, 3),
         "pct": round(pct_val, 2),
-        "turnover": round(max(0.0, turnover), 2),
+        "turnover": round(max(0.0, turnover), 6),
         "market_cap": cap_val,
         "currency": currency,
         "sector": sector or str(item.get("sector") or "").strip(),
@@ -608,7 +609,7 @@ def fetch_fallback_universe_market(market_id: str, cfg: dict) -> list[dict]:
                     "name": item["name"],
                     "price": round(close, 3),
                     "pct": round(pct, 2) if finite(pct) else 0.0,
-                    "turnover": round(max(0.0, amount), 2),
+                    "turnover": round(max(0.0, amount), 6),
                     "market_cap": 0.0,
                     "currency": cfg["currency"],
                     "sector": "",
@@ -859,13 +860,20 @@ def session_info(market_id, moment):
         future = schedule[schedule["open"] > stamp]
         if not past.empty:
             row = past.iloc[-1]
-            sessions.append((row["open"], past.index[-1].date().isoformat()))
+            start = row["open"]
+            if pd.notna(row.get("break_end")) and stamp >= row["break_end"]:
+                start = row["break_end"]
+            sessions.append((row["open"], past.index[-1].date().isoformat(), row["close"], start))
             if pd.notna(row.get("break_start")) and row["break_start"] <= stamp < row["break_end"]:
                 openings.append(row["break_end"])
         if not future.empty:
             openings.append(future.iloc[0]["open"])
+    session = max(sessions) if sessions else None
     return {
-        "sessionDate": max(sessions)[1] if sessions else None,
+        "sessionDate": session[1] if session else None,
+        "sessionOpen": session[0].isoformat() if session else None,
+        "sessionClose": session[2].isoformat() if session else None,
+        "tradingSince": session[3].isoformat() if session else None,
         "nextOpen": min(openings).isoformat() if openings else None,
     }
 
@@ -895,6 +903,7 @@ def reload_snapshot() -> dict | None:
     if loaded:
         moment = datetime.now(timezone.utc)
         for mid, meta in loaded["marketMeta"].items():
+            meta["refreshSeconds"] = TIER_INTERVALS[MARKET_CONFIG[mid]["tier"]]["open"]
             if calendar_unknown(mid, moment):
                 meta["calendarUnknown"] = mid not in loaded["openMarkets"]
                 continue
@@ -1017,6 +1026,8 @@ def scheduler_loop() -> None:
     last_index_refresh = 0.0
     publish_dir = os.environ.get("QUOTE_PUBLISH_DIR")
     published = None
+    last_pulse = 0.0
+    archive_versions = {}
     while True:
         try:
             meta = store.get_market_meta()
@@ -1056,9 +1067,24 @@ def scheduler_loop() -> None:
 
             if changed or snapshot is None or set(snapshot["openMarkets"]) != currently_open:
                 reload_snapshot()
-            if publish_dir and snapshot is not None and published is not snapshot:
-                publish(Path(publish_dir), snapshot)
-                published = snapshot
+            if publish_dir and snapshot is not None:
+                directory = Path(publish_dir)
+                if published is not snapshot:
+                    publish(directory, snapshot)
+                    published = snapshot
+                    last_pulse = 0
+                if time.time() - last_pulse >= 30:
+                    heartbeat(directory, now_iso())
+                    last_pulse = time.time()
+                    versions = {mid: info["lastUpdated"] for mid, info in snapshot["marketMeta"].items()}
+                    if versions != archive_versions:
+                        try:
+                            count = capture(DB_PATH.with_name("archive.db"), snapshot)
+                            archive_versions = versions
+                            if count:
+                                print(f"[archive] stored {count} market samples", flush=True)
+                        except Exception as exc:
+                            print(f"[archive] skipped: {exc}", flush=True)
         except Exception as error:  # noqa: BLE001
             with lock:
                 last_error = str(error)
@@ -1108,12 +1134,14 @@ class Handler(BaseHTTPRequestHandler):
             code = query.get("code", [""])[0]
             with lock:
                 rows = snapshot["markets"].get(market, []) if snapshot else []
+                meta = snapshot["marketMeta"].get(market, {}) if snapshot else {}
             row = next((item for item in rows if item["code"] == code), None)
             if row is None:
                 self.send_json(404, {})
                 return
             if path == "/api/history":
-                self.send_json(*daily_history(store, market, code, row["currency"], SUBUNIT_CURRENCY))
+                self.send_json(*daily_history(store, market, code, row["currency"], SUBUNIT_CURRENCY,
+                                              parse_iso(meta.get("sessionClose")), meta.get("sessionDate")))
             else:
                 self.send_json(*company_profile(store, market, code))
             return

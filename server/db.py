@@ -13,7 +13,7 @@ import sqlite3
 import threading
 from pathlib import Path
 
-from geo_hq import resolve_hq, to_usd_cap
+from geo_hq import FX_TO_USD, resolve_hq, to_usd_cap
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "market.db"
 
@@ -460,6 +460,9 @@ class QuoteStore:
                 "lastUpdated": meta["last_updated"] if meta else None,
                 "lastError": meta["last_error"] if meta else None,
             }
+            currencies = {q["currency"] for q in markets.get(mid, [])}
+            if len(currencies) > 1:
+                market_meta[mid]["fxToUsd"] = {c: FX_TO_USD[c] for c in currencies if c in FX_TO_USD}
             if count:
                 hasher.update(mid.encode("utf-8"))
                 hasher.update(b":")

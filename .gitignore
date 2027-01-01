@@ -13,3 +13,4 @@ __pycache__/
 server/market.db
 server/market.db-wal
 server/market.db-shm
+server/archive.db*

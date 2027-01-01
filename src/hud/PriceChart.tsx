@@ -6,6 +6,7 @@ import {
   chartSeries,
   formatPrice as price,
   isHistory,
+  nextHistoryCheck,
   rangePoints,
   ranges,
   type Range,
@@ -14,16 +15,29 @@ import {
 import type { Stock } from '../market/types'
 
 const zhRanges = ['5日', '1个月', '3个月', '1年', '5年']
-export function PriceChart({ stock, locale }: { stock: Stock; locale: Locale }) {
+export function PriceChart({
+  stock,
+  locale,
+  sessionClose,
+  sessionDate,
+}: {
+  stock: Stock
+  locale: Locale
+  sessionClose?: string
+  sessionDate?: string
+}) {
   const [data, setData] = useState<DailyHistory | null>()
   const [attempt, retry] = useState(0)
   const { code, currency } = stock
   const market = stock.m.id
   const zh = locale === 'zh'
   useEffect(() => {
-    const controller = new AbortController()
     let active = true
-    const timer = setTimeout(async () => {
+    let timer: ReturnType<typeof setTimeout>
+    let controller: AbortController
+    const load = async () => {
+      controller = new AbortController()
+      let lastDate: string | undefined
       const timeout = setTimeout(() => controller.abort(), 15000)
       try {
         const response = await fetch(
@@ -32,19 +46,24 @@ export function PriceChart({ stock, locale }: { stock: Stock; locale: Locale }) 
         )
         if (!response.ok) throw Error()
         const result = await response.json()
-        if (active) setData(isHistory(result, currency) ? result : null)
+        if (!isHistory(result, currency)) throw Error()
+        lastDate = result.points[result.points.length - 1][0]
+        if (active) setData(result)
       } catch {
-        if (active) setData(null)
+        if (active) setData((previous) => (previous ? { ...previous, stale: true } : null))
       } finally {
         clearTimeout(timeout)
+        const delay = nextHistoryCheck(sessionClose, sessionDate, lastDate)
+        if (active && delay !== null) timer = setTimeout(load, delay)
       }
-    }, 180)
+    }
+    timer = setTimeout(load, 180)
     return () => {
       active = false
       clearTimeout(timer)
-      controller.abort()
+      controller?.abort()
     }
-  }, [market, code, currency, attempt])
+  }, [market, code, currency, attempt, sessionClose, sessionDate])
   if (!data)
     return (
       <div className="history-message" role="status">
@@ -230,7 +249,7 @@ function HistoryPlot({ data, locale }: { data: DailyHistory; locale: Locale }) {
       </div>
       {data.stale && (
         <p className="text-amber-300">
-          {zh ? '刷新失败，显示历史缓存' : 'Refresh failed · cached history'}
+          {zh ? '日线暂未更新，显示上次数据' : 'Daily closes pending · showing previous data'}
         </p>
       )}
     </section>

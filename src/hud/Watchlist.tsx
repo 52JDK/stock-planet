@@ -1,6 +1,8 @@
 import type { Stock } from '../market/types'
 import { change, tint } from '../market/filters'
 import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
+import { formatPrice } from '../market/history'
+import type { FeedState } from '../market/live'
 import { Flyout } from './Flyout'
 
 export type WatchMode = 'sample' | 'local' | 'session'
@@ -8,6 +10,7 @@ export type WatchMode = 'sample' | 'local' | 'session'
 export function Watchlist({
   locale = 'zh',
   stocks,
+  feed,
   mode,
   active,
   toggle,
@@ -15,6 +18,7 @@ export function Watchlist({
 }: {
   locale?: Locale
   stocks: Stock[]
+  feed: FeedState
   mode: WatchMode
   active: boolean
   toggle: () => void
@@ -69,7 +73,25 @@ export function Watchlist({
                       {marketDisplayName(s.m.id, s.m.name, locale)} · {s.code}
                     </small>
                   </span>
-                  <b style={{ color: tint(s.pct) }}>{change(s.pct)}</b>
+                  <span className="shrink-0 text-right tabular-nums">
+                    {s.missing ? (
+                      t.dataMissing
+                    ) : (
+                      <>
+                        <b style={{ color: s.pct ? tint(s.pct) : undefined }}>
+                          {s.pct ? change(s.pct) : '0.00%'}
+                        </b>
+                        <small>
+                          {(feed.error || feed.marketMeta?.[s.m.id]?.lastError || s.retainedAt) && (
+                            <span className="text-amber-300!" title={t.staleHint}>
+                              {locale === 'zh' ? '旧值' : 'Stale'} ·{' '}
+                            </span>
+                          )}
+                          {formatPrice(s.price)} {s.currency}
+                        </small>
+                      </>
+                    )}
+                  </span>
                 </button>
               ))}
             </>

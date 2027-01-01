@@ -64,6 +64,7 @@ export interface Stock extends Quote {
   c: City
   tier: number
   isLeader: boolean
+  turnoverRank: number | null
   isWatch: boolean
   active: boolean
   live: boolean

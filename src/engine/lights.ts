@@ -10,7 +10,7 @@ import { matchesSpotlight, getNightLuminance, getCapSize, type Highlight } from 
 import { applyLayoutMode } from '../market/universe'
 import type { Stock, Universe } from '../market/types'
 import { createRoutes } from './routes'
-const { max, min, PI } = Math
+const { max, PI } = Math
 export type Lights = ReturnType<typeof createLights>
 export function createLights(
   scene: THREE.Scene,
@@ -103,7 +103,7 @@ export function createLights(
   function makeMark(stk: Stock) {
     const holder = new THREE.Group(),
       scale = max(0.25, stk.m.scale),
-      h = (2.6 + min(3.4, stk.turnover / 40)) * scale
+      h = (2.6 + 3.4 * (1 - (stk.turnoverRank ?? 1)) ** 8) * scale
     const mat = createBeamMat(0xff385c)
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.019 * scale, 0.108 * scale, h, 10, 1, true),
@@ -152,8 +152,7 @@ export function createLights(
       if (m.index) {
         m.pct = m.index.pct
       } else {
-        const quoted = m.stocks.filter((s) => !s.missing)
-        const sample = quoted.length ? quoted : m.stocks
+        const sample = m.stocks.filter((s) => !s.missing && !s.retainedAt && Number.isFinite(s.pct))
         m.pct = sample.length ? sample.reduce((sum, s) => sum + s.pct, 0) / sample.length : 0
       }
       m.show = m.stocks.some((s) => matchesSpotlight(s, state))
@@ -186,7 +185,7 @@ export function createLights(
           .filter(
             (s) =>
               s !== observed &&
-              (s.active || (state.spotlight === 'all' && (s.tier > 1 || s.turnover > 18))),
+              (s.active || (state.spotlight === 'all' && (s.tier > 1 || (s.turnoverRank ?? 1) < 0.1))),
           )
           .sort((a, b) => a.pos.distanceToSquared(observed.pos) - b.pos.distanceToSquared(observed.pos))
           .slice(0, 80)

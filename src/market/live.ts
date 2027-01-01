@@ -24,6 +24,10 @@ export interface MarketMetaEntry {
   tier: 'major' | 'developed' | 'regional'
   calendarUnknown?: boolean
   sessionDate?: string
+  sessionClose?: string
+  tradingSince?: string
+  refreshSeconds?: number
+  fxToUsd?: Record<string, number>
   nextOpen?: string
   retained?: number
   count: number
@@ -32,6 +36,7 @@ export interface MarketMetaEntry {
 }
 
 export interface LiveSnapshot {
+  heartbeatAt?: string
   source: string
   asOf: string
   rosterHash?: string
@@ -45,6 +50,7 @@ export interface LiveSnapshot {
 }
 
 export interface FeedState {
+  heartbeatAt?: string
   marketMeta?: Record<string, MarketMetaEntry>
   status: 'loading' | 'live' | 'offline'
   source?: string

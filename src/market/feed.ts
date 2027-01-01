@@ -25,7 +25,9 @@ export async function readFeed(base: string, signal: AbortSignal, prev?: Version
   if (!next.revision || !next.versions || !Number.isFinite(Date.parse(next.asOf))) {
     throw new Error('Invalid quote manifest')
   }
-  if (prev?.revision === next.revision) return prev
+  if (prev?.revision === next.revision) {
+    return prev.heartbeatAt === next.heartbeatAt ? prev : { ...prev, heartbeatAt: next.heartbeatAt }
+  }
   if (prev && Date.parse(next.asOf) < Date.parse(prev.asOf)) throw new Error('Older quote manifest')
   const entries = Object.entries(next.versions)
   if (
@@ -39,6 +41,11 @@ export async function readFeed(base: string, signal: AbortSignal, prev?: Version
   await Promise.all(
     entries.map(async ([id, version]) => {
       if (!/^[A-Z]+$/.test(id) || !/^[a-f0-9]{24}$/.test(version)) throw new Error('Bad market version')
+      const before = prev?.marketMeta?.[id]?.lastUpdated
+      const after = next.marketMeta?.[id]?.lastUpdated
+      if (before && !(after && Date.parse(after) >= Date.parse(before))) {
+        throw new Error(`Older market: ${id}`)
+      }
       const rows = !prev
         ? next.markets?.[id]
         : prev.versions[id] === version
@@ -51,6 +58,30 @@ export async function readFeed(base: string, signal: AbortSignal, prev?: Version
     }),
   )
   return { ...next, markets } as VersionedSnapshot
+}
+
+// Use a separate clock for the publisher. A quiet market may be closed for days.
+export function feedHealth(snapshot: LiveSnapshot, now = Date.now()) {
+  const { heartbeatAt, openMarkets = [] } = snapshot
+  const heartbeat = Date.parse(heartbeatAt ?? '')
+  const error =
+    Number.isFinite(heartbeat) && Math.abs(now - heartbeat) <= 180_000 ? undefined : 'heartbeat'
+  const stale = new Set(snapshot.staleMarkets)
+  const marketMeta = { ...snapshot.marketMeta }
+  for (const [id, meta] of Object.entries(marketMeta)) {
+    if (!meta.count || !meta.refreshSeconds) continue
+    const updated = Date.parse(meta.lastUpdated ?? '') || 0
+    const start = Date.parse(meta.tradingSince ?? '') || 0
+    const close = Date.parse(meta.sessionClose ?? '')
+    const overdue = openMarkets.includes(id)
+      ? now - Math.max(updated, start) > meta.refreshSeconds * 2000
+      : !meta.calendarUnknown && now > close + 420_000 && updated < close + 120_000
+    if (overdue) {
+      marketMeta[id] = { ...meta, lastError: meta.lastError || 'overdue' }
+      stale.add(id)
+    }
+  }
+  return { heartbeatAt, error, marketMeta, stale: [...stale] }
 }
 
 export function marketAge(time: string | null | undefined, locale: 'zh' | 'en', now = Date.now()) {

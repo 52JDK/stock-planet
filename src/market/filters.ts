@@ -8,8 +8,9 @@ export interface Highlight {
 export function matchesSpotlight(stk: Stock, state: Highlight) {
   if (state.spotlight === 'all') return stk.tier === 2 || stk.isWatch
   if (state.spotlight === 'leader') return stk.isLeader
-  if (state.spotlight === 'surge') return stk.pct >= 7.0
-  if (state.spotlight === 'inflow') return stk.turnover >= 1
+  if (state.spotlight === 'surge')
+    return !stk.retainedAt && !stk.missing && Number.isFinite(stk.pct) && stk.pct >= 7.0
+  if (state.spotlight === 'inflow') return stk.turnoverRank != null && stk.turnoverRank < 0.1
   if (state.spotlight === 'watchlist') return stk.isWatch
   return false
 }

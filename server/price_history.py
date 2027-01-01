@@ -58,7 +58,7 @@ def fetch_history(symbol, currency, subunits):
     }
 
 
-def daily_history(store, market, code, currency, subunits):
+def daily_history(store, market, code, currency, subunits, close_ts=None, session=None):
     symbol = yahoo_symbol(market, code)
     if not symbol:
         return 404, {}
@@ -68,8 +68,17 @@ def daily_history(store, market, code, currency, subunits):
         previous = json.loads(cached["payload"]) if cached else None
         if previous and previous["currency"] != currency:
             previous = None
-        if previous and time.time() - cached["fetched"] < TTL:
-            return 200, previous
+        now = time.time()
+        # A pre-close cache cannot contain the new bar. Allow the provider
+        # two minutes, then retry missing bars at most every five minutes.
+        pending = bool(close_ts and session and now >= close_ts + 120
+                       and now < close_ts + 7200)
+        if previous:
+            behind = pending and previous["points"][-1][0] < session
+            if not behind and now - cached["fetched"] < TTL:
+                return 200, previous
+            if behind and cached["fetched"] >= close_ts + 120 and now - cached["fetched"] < 300:
+                return 200, {**previous, "stale": True}
         if time.time() >= _retry.get(key, 0) and _slots.acquire(False):
             try:
                 data = fetch_history(symbol, currency, subunits)
@@ -80,6 +89,8 @@ def daily_history(store, market, code, currency, subunits):
                 if data and (not previous or data["points"][-1][0] >= previous["points"][-1][0]):
                     store.save_history(market, code, time.time(), json.dumps(data, separators=(",", ":")))
                     _retry.pop(key, None)
+                    if pending and data["points"][-1][0] < session:
+                        return 200, {**data, "stale": True}
                     return 200, data
             except Exception as exc:
                 print(f"[history] {symbol}: {type(exc).__name__}", flush=True)

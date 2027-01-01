@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from db import QuoteStore
-from publish import publish
+from publish import heartbeat, publish
 
 
 class PublishTests(unittest.TestCase):
@@ -40,6 +40,19 @@ class PublishTests(unittest.TestCase):
         self.store.save_market_quotes("CN", "major", self.rows[:1], "AKShare", self.next)
         self.store.save_market_quotes("CN", "major", [], "AKShare", self.next)
         self.assertEqual(len(self.data()["markets"]["CN"]), 2)
+
+    def test_heartbeat_never_advances_quote_time_or_revision(self):
+        publish(self.dir, self.data())
+        full = self.dir / "snapshot.json"
+        old = json.loads(full.read_bytes())
+        os.utime(full, (1, 1))
+        heartbeat(self.dir, self.next)
+        publish(self.dir, self.data())
+        manifest = json.loads((self.dir / "manifest.json").read_bytes())
+        self.assertEqual(full.stat().st_mtime, 1)
+        self.assertEqual(manifest["heartbeatAt"], self.next)
+        for key in ("asOf", "revision", "versions"):
+            self.assertEqual(manifest[key], old[key])
 
     def test_chunks_reused_and_manifest_matches_snapshot(self):
         publish(self.dir, self.data())

@@ -33,6 +33,8 @@ class QuoteTests(unittest.TestCase):
         at = lambda text: quotes.session_info("CN", datetime.fromisoformat(text))
         holiday = at("2027-01-01T04:12:00Z")
         self.assertEqual(holiday["sessionDate"], "2026-12-31")
+        self.assertEqual(holiday["sessionClose"], "2026-12-31T07:00:00+00:00")
+        self.assertEqual(at("2027-01-04T05:10:00Z")["tradingSince"], "2027-01-04T05:00:00+00:00")
         self.assertEqual(holiday["nextOpen"], "2027-01-04T01:30:00+00:00")
         self.assertEqual(at("2027-01-04T04:00:00Z")["nextOpen"], "2027-01-04T05:00:00+00:00")
 
@@ -97,6 +99,26 @@ class QuoteTests(unittest.TestCase):
                 self.assertEqual(fetch.call_count, 2)
                 self.assertEqual(price_history.daily_history(self.store, "US", "NEW", "USD", {}),
                                  (503, {}))
+
+    def test_post_close_bypasses_intraday_cache_and_limits_retries(self):
+        import price_history
+
+        old = {"points": [["2025-01-02", 11]], "currency": "USD"}
+        new = {**old, "points": old["points"] + [["2025-01-03", 12]]}
+        args = (self.store, "US", "TEST", "USD", {}, 10000, "2025-01-03")
+        with patch.object(price_history, "fetch_history", side_effect=[old, old, new]) as fetch, \
+                patch.object(price_history.time, "time") as now:
+            now.return_value = 9900
+            self.assertEqual(price_history.daily_history(*args), (200, old))
+            now.return_value = 10119
+            self.assertEqual(price_history.daily_history(*args), (200, old))
+            now.return_value = 10120
+            self.assertTrue(price_history.daily_history(*args)[1]["stale"])
+            now.return_value = 10200
+            self.assertTrue(price_history.daily_history(*args)[1]["stale"])
+            self.assertEqual(fetch.call_count, 2)
+            now.return_value = 10421
+            self.assertEqual(price_history.daily_history(*args), (200, new))
 
     def test_company_cache(self):
         import profiles

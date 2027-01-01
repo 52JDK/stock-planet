@@ -1,5 +1,24 @@
 import { expect, it } from 'vitest'
-import { formatPrice, chartSeries, isHistory, rangePoints, type Close } from '../src/market/history'
+import {
+  nextHistoryCheck,
+  formatPrice,
+  chartSeries,
+  isHistory,
+  rangePoints,
+  type Close,
+} from '../src/market/history'
+
+it('waits for the exchange close, retries delayed bars and stops when complete', () => {
+  const close = '2027-01-04T07:00:00Z'
+  const t = Date.parse(close)
+  const check = (diff: number, last = '2026-12-31') =>
+    nextHistoryCheck(close, '2027-01-04', last, t + diff)
+  expect(check(-1000)).toBe(126000)
+  expect(check(125000)).toBe(305000)
+  expect(check(130000, '2027-01-04')).toBeNull()
+  expect(check(7200000)).toBeNull()
+  expect(nextHistoryCheck()).toBe(3600000)
+})
 
 const points: Close[] = [
   ['2023-02-28', 40],

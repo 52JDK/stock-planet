@@ -372,6 +372,22 @@ function applyQuoteFields(
   stock.isWatch = watchSet.has(stock.key)
 }
 
+// Rank once per changed market. All turnover values are in 100M local units.
+// Mixed-currency markets publish the same exchange rates used for market cap.
+function rankTurnover(stocks: Stock[], rates?: Record<string, number>) {
+  const ranked: { stock: Stock; amount: number }[] = []
+  for (const stock of stocks) {
+    stock.turnoverRank = null
+    if (stock.retainedAt || stock.missing) continue
+    const amount = stock.turnover * (rates ? rates[stock.currency] : 1)
+    if (Number.isFinite(amount) && amount > 0) ranked.push({ stock, amount })
+  }
+  ranked.sort((a, b) => b.amount - a.amount || a.stock.code.localeCompare(b.stock.code))
+  ranked.forEach(({ stock }, i) => {
+    stock.turnoverRank = i / ranked.length
+  })
+}
+
 export function applyLayoutMode(data: Universe, geoLayout: boolean) {
   for (const s of data.stocks) {
     s.pos = geoLayout ? s.geoPos : s.sectorPos
@@ -404,6 +420,13 @@ export function syncUniverseFromSnapshot(
           const quote = byCode.get(stock.code)
           if (quote) applyQuoteFields(stock, quote, market, activeWatch)
         }
+      }
+      const rates = snapshot.marketMeta?.[market.id]?.fxToUsd
+      if (
+        incoming !== previous?.markets[market.id] ||
+        rates !== previous?.marketMeta?.[market.id]?.fxToUsd
+      ) {
+        rankTurnover(market.stocks, rates)
       }
       market.count = market.stocks.length
       market.open = openSet.has(market.id)
@@ -499,6 +522,7 @@ export function syncUniverseFromSnapshot(
         sectorNormal,
         tier: isLandmark ? 2 : rank < landmarkLimit + 48 ? 3 : 1,
         isLeader: isLandmark,
+        turnoverRank: null,
         isWatch: activeWatch.has(key),
         live: true,
         missing: Boolean(quote.missing),
@@ -510,6 +534,7 @@ export function syncUniverseFromSnapshot(
       allStocks.push(stock)
     })
 
+    rankTurnover(market.stocks, snapshot.marketMeta?.[market.id]?.fxToUsd)
     spaceSectorDots(market)
     placeHeadquarters(market)
 

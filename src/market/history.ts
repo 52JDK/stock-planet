@@ -3,6 +3,22 @@ export type DailyHistory = { currency: string; points: Close[]; updated: string;
 export const ranges = ['5D', '1M', '3M', '1Y', '5Y'] as const
 export type Range = (typeof ranges)[number]
 
+// Recheck a pre-close chart after the exchange closes, not at the lunch break.
+// When the calendar is unavailable, use the relay's normal cache interval.
+export function nextHistoryCheck(
+  sessionClose?: string,
+  sessionDate?: string,
+  lastDate?: string,
+  now = Date.now(),
+) {
+  const close = Date.parse(sessionClose ?? '')
+  if (!Number.isFinite(close) || !sessionDate) return 3600_000
+  if (lastDate && lastDate >= sessionDate) return null
+  const due = close + 125_000
+  if (now < due) return due - now
+  return now < close + 7200_000 ? 305_000 : null
+}
+
 export function isHistory(value: DailyHistory, currency: string) {
   return (
     value?.currency === currency &&

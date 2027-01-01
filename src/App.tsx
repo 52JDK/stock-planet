@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { introDuration } from './engine/dawn'
 import { createPlanet, type Planet } from './engine/planet'
 import { createEmptyUniverse, toggleWatchKey } from './market/universe'
-import { readFeed } from './market/feed'
+import { feedHealth, readFeed } from './market/feed'
 import { ProjectLinks } from './hud/ProjectLinks'
 import {
   applyLiveSnapshot,
@@ -157,7 +157,11 @@ export default function App() {
       }
       return (await response.json()) as LiveSnapshot
     }
+    let pending = false
     async function loadSnapshot() {
+      if (pending || stopped) return
+      pending = true
+      window.clearTimeout(pollTimer)
       controller = new AbortController()
       try {
         let snapshot: LiveSnapshot
@@ -174,12 +178,21 @@ export default function App() {
           snapshot = await loadStatic(controller.signal)
         }
         if (stopped) return
-        if (snapshot === current) {
-          setFeed((prev) => ({ ...prev, error: undefined }))
+        if (current && snapshot.markets === current.markets) {
+          current = snapshot as typeof current
+          const health = feedHealth(current)
+          setFeed((prev) => ({ ...prev, ...health }))
           pollTimer = window.setTimeout(() => void loadSnapshot(), 30_000)
           return
         }
-        const result = applyLiveSnapshot(data, snapshot, watchKeys.current, store.getState().geoLayout, current)
+        const firstCheck = base && !fallback && !current
+        const result = applyLiveSnapshot(
+          data,
+          snapshot,
+          watchKeys.current,
+          store.getState().geoLayout,
+          current,
+        )
         if (base && !fallback) current = snapshot as Awaited<ReturnType<typeof readFeed>>
         if (result.rebuilt) engine.current?.rebuild()
         store.setState((s) => ({ revision: s.revision + 1 }))
@@ -192,6 +205,7 @@ export default function App() {
           marketMeta: snapshot.marketMeta,
           asOf: snapshot.asOf,
           stale: snapshot.staleMarkets,
+          ...(base && !fallback && !firstCheck ? feedHealth(snapshot) : {}),
           open: snapshot.openMarkets || [],
           populatedMarkets: populated,
           totalMarkets,
@@ -199,19 +213,34 @@ export default function App() {
         })
         pollTimer = window.setTimeout(
           () => void loadSnapshot(),
-          base ? 30_000 : useStaticSnapshot ? 60_000 : populated < totalMarkets ? 10_000 : 30_000,
+          firstCheck
+            ? 0
+            : base
+              ? 30_000
+              : useStaticSnapshot
+                ? 60_000
+                : populated < totalMarkets
+                  ? 10_000
+                  : 30_000,
         )
       } catch (error) {
-        if (stopped || (error instanceof DOMException && error.name === 'AbortError')) return
+        if (stopped) return
         const message = String((error as Error).message || error)
         setFeed((prev) =>
           prev.status === 'live' ? { ...prev, error: message } : { status: 'offline', error: message },
         )
         pollTimer = window.setTimeout(() => void loadSnapshot(), base ? 30_000 : 3_000)
+      } finally {
+        pending = false
       }
     }
+    function resume() {
+      if (document.visibilityState === 'visible' && base) void loadSnapshot()
+    }
+    document.addEventListener('visibilitychange', resume)
     void loadSnapshot()
     return () => {
+      document.removeEventListener('visibilitychange', resume)
       stopped = true
       controller?.abort()
       window.clearTimeout(pollTimer)
@@ -295,8 +324,8 @@ export default function App() {
     feed.populatedMarkets !== undefined &&
     feed.totalMarkets !== undefined &&
     feed.populatedMarkets < feed.totalMarkets
-  const warning =
-    live && (feed.error ? t.retrying : feed.stale?.length ? t.delayed(feed.stale.length) : '')
+  const issue = feed.error === 'heartbeat' ? t.noHeartbeat : feed.error ? t.retrying : ''
+  const warning = live && (issue || (feed.stale?.length ? t.delayed(feed.stale.length) : ''))
   const badge =
     warning ||
     (syncing
@@ -307,7 +336,7 @@ export default function App() {
           ? t.badgeLoading
           : t.badgeOffline)
   const badgeTitle = live
-    ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.stale?.length ? ` · ${t.staleHint} · ${feed.stale.join(', ')}` : ''}${feed.error ? ` · ${t.retrying}` : ''}`
+    ? `${feed.source} · ${data.stocks.length.toLocaleString()} ${t.stocksUnit} · ${new Date(feed.asOf || Date.now()).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}${feed.stale?.length ? ` · ${t.staleHint} · ${feed.stale.join(', ')}` : ''}${feed.heartbeatAt ? ` · ${t.heartbeat} ${new Date(feed.heartbeatAt).toLocaleString(state.locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}` : ''}${issue ? ` · ${issue}` : ''}`
     : feed.error || t.badgeOfflineHint
 
   return (
@@ -369,6 +398,7 @@ export default function App() {
             <button
               key={key}
               data-spot={key}
+              title={key === 'inflow' ? t.activeHint : undefined}
               type="button"
               aria-pressed={state.spotlight === key}
               className={
@@ -382,6 +412,7 @@ export default function App() {
           <Watchlist
             locale={state.locale}
             stocks={watched}
+            feed={feed}
             mode={watchMode}
             active={state.spotlight === 'watchlist'}
             toggle={() =>
