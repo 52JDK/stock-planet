@@ -70,7 +70,20 @@
 .company-mark[data-full='true'] {
   padding: 0;
 }
+.company-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.company-mark[data-dark='true'] {
+  background: #263748;
+}
+.company-mark[data-loaded='false'] {
+  opacity: 0;
+}
 .company-initial {
+  position: relative;
   background: #e3e8ee;
   font-weight: 600;
   font-size: 21px;

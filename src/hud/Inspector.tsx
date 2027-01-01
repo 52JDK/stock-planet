@@ -1,3 +1,4 @@
+import { CompanyMark } from './CompanyMark'
 import './company-card.css'
 import { PriceChart } from './PriceChart'
 import { formatPrice } from '../market/history'
@@ -12,39 +13,6 @@ import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i
 import { MarketOverview } from './MarketOverview'
 
 const englishSectors = new Map(Object.entries(SECTOR_ZH).map(([en, zh]) => [zh, en]))
-const marks: Record<string, string> = {
-  'CN-600519': 'moutai.ico',
-  'CN-300750': 'catl.png',
-  'HK-0700.HK': 'tencent.png',
-  'CN-688981': 'smic.png',
-  'HK-0981.HK': 'smic.png',
-  'CN-002594': 'byd.ico',
-  'HK-1211.HK': 'byd.ico',
-  'US-AAPL': 'apple.png',
-  'US-MSFT': 'microsoft.ico',
-  'US-NVDA': 'nvidia.ico',
-}
-
-function CompanyMark({ stock, name }: { stock: Stock; name: string }) {
-  const icon = marks[stock.key]
-  const [failed, setFailed] = useState(false)
-  const initial = name.match(/^[NC]?(\p{Script=Han})/u)?.[1] ?? Array.from(name.trim() || stock.code)[0]
-  return icon && !failed ? (
-    <img
-      className="company-mark"
-      src={import.meta.env.BASE_URL + 'marks/' + icon}
-      alt=""
-      width="44"
-      height="44"
-      onError={() => setFailed(true)}
-      data-full={['tencent.png', 'apple.png', 'moutai.ico'].includes(icon)}
-    />
-  ) : (
-    <span className="company-initial" aria-hidden="true">
-      {initial}
-    </span>
-  )
-}
 
 function formatCap(cap: number, currency: string, locale: Locale) {
   if (!cap || cap <= 0) return '--'
