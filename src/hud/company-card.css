@@ -1,0 +1,388 @@
+.stock-inspector.company-card {
+  --inset: clamp(14px, 4vw, 20px);
+  width: min(404px, 94vw);
+  max-height: min(79dvh, calc(100dvh - 146px));
+  padding: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #3b5f79 transparent;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  border: 1px solid #86cfff47;
+  background: linear-gradient(150deg, #0b2035f7, #081422fa 48%, #06111ff7);
+  box-shadow:
+    inset 0 1px #ceeeff16,
+    0 20px 58px #000a,
+    0 0 28px #008dff0d;
+}
+.company-body {
+  padding: 0 var(--inset) 14px;
+}
+.company-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 18px var(--inset) 15px;
+  background: linear-gradient(#0b1e35, transparent);
+}
+.company-orbit {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0 0 0 auto;
+  width: 66%;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 82% 65%, #13689873, transparent),
+    radial-gradient(1px 1px at 40% 30%, #94f7ff, transparent) 0 0 / 57px 47px,
+    radial-gradient(1.3px 1.3px at 20% 55%, #fff, transparent) 0 0 / 83px 67px;
+  mask-image:
+    linear-gradient(90deg, transparent 0%, #000 55%), linear-gradient(0deg, transparent, #000 32%);
+  mask-composite: intersect;
+}
+.company-orbit canvas,
+.company-orbit svg {
+  position: absolute;
+  width: 190px;
+  right: -13px;
+  top: 28px;
+  border-radius: 50%;
+}
+.company-orbit canvas {
+  background: radial-gradient(circle at 64% 42%, #061a36 20%, #0c4772 60%, #227bb3);
+  box-shadow:
+    inset 2px 3px 10px #69dfffaa,
+    inset 0 1px 2px 1px #d4fbff,
+    0 -2px 9px #2eb6ffb5,
+    0 -4px 35px #008cff96;
+}
+.company-orbit svg {
+  width: 280px;
+  right: -58px;
+  filter: drop-shadow(0 0 3px #58edff);
+}
+.company-actions {
+  display: flex;
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  gap: 7px;
+}
+.company-actions button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: #daecfc;
+  background: #09192ad9;
+  border: 1px solid #b6ddff42;
+  cursor: pointer;
+}
+.company-actions button:hover {
+  background: #204561;
+  border-color: #6bcfff;
+}
+#watch[aria-pressed='true'] {
+  color: #ffdc85;
+}
+.company-symbol {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 94px);
+  gap: 9px;
+  color: #b1c9de;
+  font-size: 12px;
+}
+.company-symbol b {
+  font:
+    600 12px/20px ui-monospace,
+    Consolas,
+    monospace;
+  color: #90e5ff;
+  letter-spacing: 1px;
+  border: 1px solid #73dfff40;
+  border-radius: 6px;
+  padding: 0 7px;
+  background: #1da4fa16;
+  overflow-wrap: anywhere;
+}
+.company-hero h2 {
+  font-size: 24px;
+  max-width: 76%;
+  font-weight: 650;
+  line-height: 1.23;
+  margin: 10px 0 8px;
+  color: white;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 6px #03101e;
+}
+.inspector-quote {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  color: white;
+  text-shadow: 0 2px 5px #030e1b;
+}
+.quote-price {
+  font:
+    600 clamp(28px, 8vw, 34px)/1.15 'Inter',
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+.inspector-quote small {
+  font-size: 12px;
+  color: #abc4de;
+  letter-spacing: 0.02em;
+}
+.quote-change {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 650;
+  font-size: 14px;
+  border-radius: 7px;
+  padding: 3px 8px;
+  color: #bfdbed;
+  background: color-mix(in srgb, currentColor 14%, #091828);
+}
+.inspector-metrics {
+  display: grid;
+  grid-template-columns: 34% 37% 29%;
+  padding: 12px 0;
+  border-top: 1px solid #91c8ef26;
+  overflow-wrap: anywhere;
+}
+.inspector-metrics div + div {
+  padding-left: 14px;
+  border-left: 1px solid #91c8ef26;
+}
+.inspector-metrics div:not(:last-child) {
+  padding-right: 6px;
+}
+.inspector-metrics dd,
+.company-facts dd {
+  font-size: 14px;
+  margin-top: 4px;
+  color: #ecf6ff;
+  font-weight: 600;
+}
+.detail-switch {
+  display: flex;
+  border-block: 1px solid #afdaff22;
+  margin-bottom: 12px;
+}
+.detail-switch button {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  height: 42px;
+  cursor: pointer;
+  color: #95afc6;
+}
+.detail-switch button:hover {
+  color: white;
+}
+.detail-switch button[aria-pressed='true'] {
+  color: #8ee6ff;
+  font-weight: 600;
+  background: linear-gradient(transparent, #38bdf81a);
+}
+.detail-switch button[aria-pressed='true']::after {
+  position: absolute;
+  content: '';
+  bottom: -1px;
+  inset-inline: 8%;
+  height: 2px;
+  background: #71ddff;
+  box-shadow: 0 -2px 10px #32cbffc4;
+}
+.detail-panel {
+  min-height: max(238px, calc(119px + clamp(88px, 14dvh, 144px)));
+}
+.stock-compare b {
+  position: relative;
+  padding-block: 4px;
+}
+.stock-compare b i {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  opacity: 0.7;
+}
+.company-profile {
+  color: #c6d7e8;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.company-profile header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.company-profile strong {
+  color: white;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.company-profile header a {
+  white-space: nowrap;
+  padding: 3px 8px;
+  border: 1px solid #6bc6fc42;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.company-profile a,
+.company-profile button {
+  color: #87dfff;
+  cursor: pointer;
+}
+.company-profile button {
+  margin-left: 6px;
+}
+.company-profile a:hover,
+.company-profile button:hover {
+  text-decoration: underline;
+}
+.company-facts:not(:empty) {
+  display: flex;
+  gap: 14px;
+  margin: 14px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #50bbff14, #5abbff06);
+  border: 1px solid #9cdaff1f;
+}
+.company-facts div + div {
+  border-left: 1px solid #91c8ef26;
+  padding-left: 14px;
+}
+.company-facts dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.company-facts svg {
+  color: #78d8ff;
+}
+.company-facts div {
+  flex: 1;
+  min-width: 0;
+}
+.profile-industry {
+  color: #aecadf;
+  margin-bottom: 6px;
+}
+.company-profile small {
+  display: block;
+  margin-top: 12px;
+  color: #96b0c9;
+}
+.price-trace {
+  filter: drop-shadow(0 1px 3px currentColor);
+}
+.quote-stamp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: #91abc3;
+  font-size: 11px;
+  border-top: 1px solid #8ad1ff22;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.quote-stamp span:last-child {
+  margin-left: auto;
+}
+.quote-stamp .session-date::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: #67d7ff;
+  border-radius: 50%;
+  margin: 0 7px 2px 0;
+  box-shadow: 0 0 8px #51cdff;
+}
+.company-card .history-message {
+  min-height: 206px;
+}
+.company-card .single-close {
+  padding: 22px 15px;
+  background: linear-gradient(125deg, #60caff12, transparent);
+  border-radius: 12px;
+}
+.single-close .history-readout {
+  margin: 0 0 12px;
+}
+.single-close .history-readout b {
+  font-size: 20px;
+}
+.single-close .history-axis {
+  margin-top: 16px;
+}
+@media (max-width: 555px) {
+  .stock-inspector.company-card {
+    max-height: min(70dvh, calc(100dvh - 155px));
+    padding: 0;
+  }
+  .company-actions button {
+    width: 40px;
+    height: 40px;
+  }
+  .company-orbit {
+    right: -16px;
+  }
+  .inspector-metrics div + div {
+    padding-left: 9px;
+  }
+  .detail-switch button {
+    gap: 4px;
+  }
+  .inspector-metrics dd {
+    font-size: 13px;
+  }
+}
+@media (max-height: 750px) {
+  .company-hero {
+    padding-block: 14px 9px;
+  }
+  .inspector-metrics {
+    padding-block: 8px;
+  }
+  .company-card .history-plot svg {
+    height: 84px;
+  }
+  .detail-panel {
+    min-height: 225px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #root > :not(.calm) .company-orbit {
+    animation: company-rise 0.48s ease-out;
+  }
+  #root > :not(.calm) .company-profile,
+  #root > :not(.calm) .stock-compare {
+    animation: company-rise 0.23s ease-out;
+  }
+}
+@keyframes company-rise {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}

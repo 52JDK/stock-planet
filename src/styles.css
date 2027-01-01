@@ -481,15 +481,6 @@ a:focus-visible {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-#close-inspector-btn {
-  display: grid;
-  flex: 0 0 auto;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  color: #abc0d4;
-}
 .inspector-meta,
 .stock-inspector dt {
   color: #a3b5c8;
@@ -529,7 +520,8 @@ a:focus-visible {
   margin-top: 7px;
   color: #a3b5c8;
 }
-.market-session b, .session-date {
+.market-session b,
+.session-date {
   color: #c3dfef;
   font-weight: 500;
 }
@@ -590,65 +582,6 @@ a:focus-visible {
   color: #8fa9bf;
   font-size: 11px;
   line-height: 1.5;
-}
-.inspector-quote,
-.inspector-metrics {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px 12px;
-}
-.inspector-quote {
-  align-items: end;
-  margin-top: 13px;
-}
-.inspector-quote > :last-child {
-  text-align: right;
-}
-.inspector-quote dd {
-  color: #e8f3fc;
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 1.25;
-}
-.inspector-quote > :first-child dd {
-  font-size: 28px;
-}
-.inspector-metrics {
-  flex-wrap: wrap;
-  margin-top: 10px;
-  border-top: 1px solid #8ad1ff24;
-  padding-top: 9px;
-}
-.inspector-metrics > div {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-}
-.inspector-metrics dd {
-  font-size: 12px;
-  font-weight: 600;
-}
-#watch {
-  width: 100%;
-  min-height: 36px;
-  margin-top: 12px;
-  border: 1px solid #8ad1ff38;
-  background: #101f30;
-  border-radius: 8px;
-  color: #d7eafa;
-  font-size: 12px;
-}
-#watch span {
-  margin-right: 6px;
-}
-#watch[aria-pressed='true'] {
-  border-color: #8ad1ff70;
-  color: #aee2ff;
-}
-#watch:hover,
-#close-inspector-btn:hover {
-  background: #1b2d41;
-  color: #e8f3fc;
 }
 @media (max-width: 1240px) {
   .dock-btn,
@@ -723,21 +656,6 @@ a:focus-visible {
   }
   .market-movers button {
     min-height: 39px;
-  }
-  .inspector-quote {
-    margin-top: 8px;
-  }
-  .inspector-metrics {
-    margin-top: 7px;
-    padding-top: 6px;
-  }
-  #close-inspector-btn {
-    width: 44px;
-    height: 44px;
-  }
-  #watch {
-    min-height: 44px;
-    margin-top: 8px;
   }
   #toast {
     bottom: 30%;
@@ -1223,66 +1141,6 @@ nav,
   }
 }
 
-.stock-inspector:not(.market-overview) {
-  width: min(360px, 94vw);
-  max-height: min(76dvh, calc(100dvh - 158px));
-  scrollbar-color: #34516b #091421;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.company-profile {
-  font-size: 13px;
-  line-height: 1.65;
-  color: #c1cfe0;
-  overflow-wrap: anywhere;
-}
-.company-profile header {
-  float: right;
-  margin-left: 8px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: #91d9ff;
-}
-.company-profile strong {
-  color: #eff7ff;
-  font-size: 14px;
-}
-.company-profile .company-facts,
-.company-profile small {
-  display: block;
-  font-size: 11px;
-  color: #94abc2;
-  margin: 4px 0 7px;
-}
-.company-profile small {
-  margin: 9px 0 0;
-}
-.company-profile button {
-  color: #91d9ff;
-  margin-left: 6px;
-  cursor: pointer;
-}
-.company-profile a:hover,
-.company-profile button:hover {
-  text-decoration: underline;
-}
-.detail-switch {
-  display: flex;
-  gap: 20px;
-  border-bottom: 1px solid #8ad1ff33;
-  margin: 6px 0 10px;
-}
-.detail-switch button {
-  padding: 10px 2px;
-  font-size: 13px;
-  color: #94abc2;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-}
-.detail-switch button[aria-pressed='true'] {
-  color: #a2e1ff;
-  border-color: #72ccff;
-}
 .stock-compare {
   font-size: 12px;
   color: #a3b5c8;
@@ -1387,7 +1245,7 @@ nav,
 }
 .history-plot svg {
   width: 100%;
-  height: clamp(78px, 12dvh, 116px);
+  height: clamp(88px, 14dvh, 144px);
   display: block;
 }
 .history-axis {
@@ -1398,14 +1256,4 @@ nav,
 .history-axis:last-of-type {
   border-top: 1px solid #8ad1ff24;
   padding-top: 5px;
-}
-@media (max-height: 800px) {
-  .stock-inspector:not(.market-overview) {
-    padding-block: 10px;
-  }
-  .inspector-quote,
-  #watch,
-  .inspector-metrics {
-    margin-top: 6px;
-  }
 }

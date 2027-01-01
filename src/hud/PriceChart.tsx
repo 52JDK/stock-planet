@@ -74,7 +74,7 @@ export function PriceChart({ stock, locale }: { stock: Stock; locale: Locale }) 
   if (data.points.length === 1) {
     const [day, close] = data.points[0]
     return (
-      <section className="history-chart" aria-label={zh ? '历史收盘价' : 'Daily closes'}>
+      <section className="history-chart single-close" aria-label={zh ? '历史收盘价' : 'Daily closes'}>
         <p className="history-readout">
           <span>
             {day} · {zh ? '收盘' : 'Close'} <b>{price(close)}</b> {data.currency}
@@ -171,7 +171,7 @@ function HistoryPlot({ data, locale }: { data: DailyHistory; locale: Locale }) {
           <svg viewBox="0 0 320 102" preserveAspectRatio="none" aria-hidden="true" style={{ color }}>
             <defs>
               <linearGradient id={gradient} x2="0" y2="1">
-                <stop stopColor="currentColor" stopOpacity=".3" />
+                <stop stopColor="currentColor" stopOpacity=".42" />
                 <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
               </linearGradient>
             </defs>
@@ -181,12 +181,14 @@ function HistoryPlot({ data, locale }: { data: DailyHistory; locale: Locale }) {
               d={path}
               fill="none"
               stroke="currentColor"
+              className="price-trace"
               strokeWidth={points.length > 400 ? 1.15 : 1.8}
               strokeLinejoin="round"
             />
             {cursor !== null && (
               <path d={'M' + x + ' 0V102 M4 ' + y + 'H316'} stroke="#cbe7ff99" strokeDasharray="3 3" />
             )}
+            <circle cx={x} cy={y} r="7" fill="currentColor" opacity=".24" />
             <circle cx={x} cy={y} r="3" fill="currentColor" stroke="#fff" strokeWidth="1.25" />
           </svg>
         </div>
