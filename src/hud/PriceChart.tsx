@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Locale } from '../i18n'
 import { change, tint } from '../market/filters'
 import { quoteApiBase } from '../market/live'
 import {
   chartSeries,
+  formatPrice as price,
   isHistory,
   rangePoints,
   ranges,
@@ -13,8 +14,6 @@ import {
 import type { Stock } from '../market/types'
 
 const zhRanges = ['5日', '1个月', '3个月', '1年', '5年']
-const price = (v: number) => v.toFixed(v < 1 ? 4 : v < 10 ? 3 : 2)
-
 export function PriceChart({ stock, locale }: { stock: Stock; locale: Locale }) {
   const [data, setData] = useState<DailyHistory | null>()
   const [attempt, retry] = useState(0)
@@ -82,7 +81,7 @@ export function PriceChart({ stock, locale }: { stock: Stock; locale: Locale }) 
         </p>
         <p>
           {zh
-            ? '目前只有一个收盘价，积累两个交易日后显示走势。'
+            ? '已有 1 个收盘价，满 2 个交易日后显示走势。'
             : 'One daily close available. The chart needs two.'}
         </p>
         <div className="history-axis">
@@ -98,41 +97,35 @@ function HistoryPlot({ data, locale }: { data: DailyHistory; locale: Locale }) {
   const zh = locale === 'zh'
   const gradient = useId()
   const [range, setRange] = useState<Range>('1M')
+  const line = useRef<HTMLDivElement>(null)
   const [cursor, setCursor] = useState<number | null>(null)
   const points = useMemo(() => rangePoints(data.points, range), [data, range])
   const { path, low, high, coordinates, pct } = useMemo(() => chartSeries(points), [points])
   const end = points.length - 1
-  const index = cursor ?? end
+  const index = Math.min(cursor ?? end, end)
   const [date, close] = points[index]
   const { x, y } = coordinates[index]
-  const color = pct === 0 ? '#9dd6fa' : tint(pct)
+  const move = Number(pct.toFixed(2))
+  const color = move ? tint(move) : '#bdc5ce'
+  const midPrice = (low + high) / 2
+  const first = points[0][0]
+  const last = points[end][0]
+  const dated = (day: string) =>
+    first.slice(0, 4) === last.slice(0, 4) ? day.slice(5).replace('-', '/') : day
+  const period = zh ? zhRanges[ranges.indexOf(range)] : range
   const label = date + ' · ' + price(close) + ' ' + data.currency
   return (
     <section className="history-chart" aria-label={zh ? '历史收盘价' : 'Daily closes'}>
-      <div className="history-ranges" role="group" aria-label={zh ? '时间范围' : 'Time range'}>
-        {ranges.map((r, i) => (
-          <button
-            key={r}
-            type="button"
-            aria-pressed={range === r}
-            onClick={() => {
-              setRange(r)
-              setCursor(null)
-            }}
-          >
-            {zh ? zhRanges[i] : r}
-          </button>
-        ))}
-      </div>
       <div className="history-readout">
-        <span>
-          {date} · {zh ? '收盘' : 'Close'} <b>{price(close)}</b> {data.currency}
-        </span>
         {end > 0 && (
           <span>
-            {zh ? '区间' : 'Period'} <b style={{ color }}>{change(pct)}</b>
+            {zh ? '近' + period : period + ' change'}{' '}
+            <b style={{ color }}>{move ? change(move) : '0.00%'}</b>
           </span>
         )}
+        <span>
+          {date} {zh ? '收盘' : 'Close'} <b>{price(close)}</b>
+        </span>
       </div>
       {end > 0 ? (
         <div
@@ -163,47 +156,77 @@ function HistoryPlot({ data, locale }: { data: DailyHistory; locale: Locale }) {
             scrub(event)
           }}
           onPointerMove={scrub}
+          onPointerCancel={() => setCursor(null)}
           onPointerLeave={(event) => {
             if (event.pointerType === 'mouse') setCursor(null)
           }}
           onBlur={() => setCursor(null)}
         >
-          <svg viewBox="0 0 320 102" preserveAspectRatio="none" aria-hidden="true" style={{ color }}>
-            <defs>
-              <linearGradient id={gradient} x2="0" y2="1">
-                <stop stopColor="currentColor" stopOpacity=".42" />
-                <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
-              </linearGradient>
-            </defs>
-            <path d="M4 8H316 M4 51H316 M4 94H316" stroke="#87b5d532" strokeDasharray="3 4" />
-            <path d={path + 'L316 102H4Z'} fill={'url(#' + gradient + ')'} />
-            <path
-              d={path}
-              fill="none"
-              stroke="currentColor"
-              className="price-trace"
-              strokeWidth={points.length > 400 ? 1.15 : 1.8}
-              strokeLinejoin="round"
+          <div className="history-line" key={range} ref={line}>
+            <svg viewBox="0 0 320 102" preserveAspectRatio="none" aria-hidden="true" style={{ color }}>
+              <defs>
+                <linearGradient id={gradient} x2="0" y2="1">
+                  <stop stopColor="currentColor" stopOpacity=".24" />
+                  <stop offset="1" stopColor="currentColor" stopOpacity=".005" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M4 8H316 M4 51H316 M4 94H316"
+                stroke="#ffffff20"
+                strokeDasharray="2 4"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path d={path + 'L316 102H4Z'} fill={'url(#' + gradient + ')'} />
+              <path
+                d={path}
+                fill="none"
+                stroke="currentColor"
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeWidth={points.length > 400 ? 1.2 : 2}
+                strokeLinejoin="round"
+              />
+              {cursor !== null && (
+                <path d={'M' + x + ' 0V102 M4 ' + y + 'H316'} stroke="#cbe7ff99" strokeDasharray="3 3" />
+              )}
+            </svg>
+            <i
+              aria-hidden="true"
+              style={{ color, left: (x / 320) * 100 + '%', top: (y / 102) * 100 + '%' }}
             />
-            {cursor !== null && (
-              <path d={'M' + x + ' 0V102 M4 ' + y + 'H316'} stroke="#cbe7ff99" strokeDasharray="3 3" />
-            )}
-            <circle cx={x} cy={y} r="7" fill="currentColor" opacity=".24" />
-            <circle cx={x} cy={y} r="3" fill="currentColor" stroke="#fff" strokeWidth="1.25" />
-          </svg>
+          </div>
+          <div className="price-scale" aria-hidden="true">
+            {high !== low && <span>{price(high)}</span>}
+            <span>
+              {high === low || (price(midPrice) !== price(high) && price(midPrice) !== price(low))
+                ? price(midPrice)
+                : ''}
+            </span>
+            {high !== low && <span>{price(low)}</span>}
+          </div>
         </div>
       ) : (
         <p>{zh ? '此区间只有一个收盘价' : 'Only one close in range'}</p>
       )}
       <div className="history-axis">
-        <span>{points[0][0]}</span>
-        <span>{points[end][0]}</span>
-      </div>
-      <div className="history-axis">
-        <span>
-          {zh ? '收盘低 / 高' : 'Low / high'} {price(low)} / {price(high)}
-        </span>
+        <span title={first}>{dated(first)}</span>
+        {end > 0 && <span title={last}>{dated(last)}</span>}
         <span>Yahoo Finance</span>
+      </div>
+      <div className="history-ranges" role="group" aria-label={zh ? '时间范围' : 'Time range'}>
+        {ranges.map((r, i) => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={range === r}
+            onClick={() => {
+              setRange(r)
+              setCursor(null)
+            }}
+          >
+            {zh ? zhRanges[i] : r}
+          </button>
+        ))}
       </div>
       {data.stale && (
         <p className="text-amber-300">
@@ -213,7 +236,8 @@ function HistoryPlot({ data, locale }: { data: DailyHistory; locale: Locale }) {
     </section>
   )
   function scrub(event: React.PointerEvent<HTMLDivElement>) {
-    const rect = event.currentTarget.getBoundingClientRect()
+    if (!line.current) return
+    const rect = line.current.getBoundingClientRect()
     const t = (((event.clientX - rect.left) * 320) / rect.width - 4) / 312
     setCursor(Math.max(0, Math.min(end, Math.round(t * end))))
   }

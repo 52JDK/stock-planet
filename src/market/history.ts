@@ -44,3 +44,12 @@ export function chartSeries(points: Close[]) {
     .join('')
   return { low, high, pct, coordinates, path }
 }
+
+const formatters = [2, 3, 4].map(
+  (digits) =>
+    new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: digits,
+    }),
+)
+export const formatPrice = (v: number) => formatters[v < 1 ? 2 : v < 10 ? 1 : 0].format(v)

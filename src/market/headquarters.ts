@@ -7,10 +7,7 @@ import type { Market, Stock } from './types'
 // without reading pixels from a WebGL canvas or changing a stock's HQ metadata.
 const crossings = new Map<number, number[]>()
 function onLand(p: Vector3) {
-  const [lon, lat] = coords(p)
-  return isLand(lon, lat)
-}
-export function isLand(lon: number, latitude: number) {
+  const [lon, latitude] = coords(p)
   const lat = Math.round(latitude * 10) / 10
   let row = crossings.get(lat)
   if (!row) {

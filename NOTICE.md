@@ -69,3 +69,7 @@ snapshot of market data as if it were covered by the project license.
 ### Company and industry data
 
 A-share industries and on-demand company facts use [Eastmoney](https://data.eastmoney.com/). The detail endpoints also use Yahoo Finance via yfinance. These data sources retain their own terms.
+
+### Company icons
+
+The stock detail panel uses site icons to identify the corresponding issuers. These marks belong to their respective owners and are excluded from the project license. Icon sources are [CATL](https://www.catl.com/favicon.ico), [Tencent](https://www.tencent.com/wp-content/themes/tencent-web/assets/favicon/apple-touch-icon.png), [Kweichow Moutai](https://www.moutaichina.com/mtgf/imageDir/siteIcon.ico), [SMIC](https://www.smics.com/images/title-logo.png), [BYD](https://www.byd.com/static_material/byd/cn/images/favicon.ico), [NVIDIA](https://www.nvidia.com/favicon.ico), [Apple](https://www.apple.com/apple-touch-icon.png), [Microsoft](https://www.microsoft.com/favicon.ico?v2).

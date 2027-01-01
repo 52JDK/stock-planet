@@ -65,52 +65,6 @@ export function CompanyProfile({ stock, locale }: { stock: Stock; locale: Locale
             <strong>{info.name || stock.name}</strong>
             {link(info.website, zh ? '官网' : 'Website')}
           </header>
-          <dl className="company-facts">
-            {(info.location || stock.hq) && (
-              <div>
-                <dt>
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden="true"
-                  >
-                    <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-                    <circle cx="12" cy="10" r="2.5" />
-                  </svg>
-                  {zh ? '总部' : 'HQ'}
-                </dt>
-                <dd>{info.location || stock.hq}</dd>
-              </div>
-            )}
-            {info.exchange && (
-              <div>
-                <dt>
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden="true"
-                  >
-                    <path d="m2 9 10-6 10 6H2Zm3 2v7m7-7v7m7-7v7M2 21h20" />
-                  </svg>
-                  {zh ? '交易所' : 'Exchange'}
-                </dt>
-                <dd>{zh ? (exchanges[info.exchange] ?? info.exchange) : info.exchange}</dd>
-              </div>
-            )}
-          </dl>
-          {info.industry && info.industry !== stock.sector && (
-            <p className="profile-industry">
-              {zh ? '细分行业' : 'Industry'} · {info.industry}
-            </p>
-          )}
           {info.summary && (
             <p lang={local ? locale : info.source === '东方财富' ? 'zh' : 'en'}>
               {long && !expanded
@@ -123,6 +77,26 @@ export function CompanyProfile({ stock, locale }: { stock: Stock; locale: Locale
               )}
             </p>
           )}
+          <dl className="company-facts">
+            {(info.location || stock.hq) && (
+              <div>
+                <dt>{zh ? '总部' : 'HQ'}</dt>
+                <dd>{info.location || stock.hq}</dd>
+              </div>
+            )}
+            {info.exchange && (
+              <div>
+                <dt>{zh ? '交易所' : 'Exchange'}</dt>
+                <dd>{zh ? (exchanges[info.exchange.toUpperCase()] ?? info.exchange) : info.exchange}</dd>
+              </div>
+            )}
+            {info.industry && info.industry !== stock.sector && (
+              <div>
+                <dt>{zh ? '细分行业' : 'Industry'}</dt>
+                <dd>{info.industry}</dd>
+              </div>
+            )}
+          </dl>
           <small>
             {link(info.url, info.source)} ·{' '}
             {local ? (zh ? '核对' : 'Reviewed') : zh ? '获取' : 'Fetched'}{' '}

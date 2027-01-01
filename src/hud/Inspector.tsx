@@ -1,6 +1,7 @@
 import './company-card.css'
-import { CompanyGlobe } from './CompanyGlobe'
 import { PriceChart } from './PriceChart'
+import { formatPrice } from '../market/history'
+import { SECTOR_ZH } from '../market/universe'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { compareStocks } from '../market/compare'
 import { CompanyProfile } from './CompanyProfile'
@@ -9,6 +10,41 @@ import { turnoverLabel, hasDetailsApi, type FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
+
+const englishSectors = new Map(Object.entries(SECTOR_ZH).map(([en, zh]) => [zh, en]))
+const marks: Record<string, string> = {
+  'CN-600519': 'moutai.ico',
+  'CN-300750': 'catl.png',
+  'HK-0700.HK': 'tencent.png',
+  'CN-688981': 'smic.png',
+  'HK-0981.HK': 'smic.png',
+  'CN-002594': 'byd.ico',
+  'HK-1211.HK': 'byd.ico',
+  'US-AAPL': 'apple.png',
+  'US-MSFT': 'microsoft.ico',
+  'US-NVDA': 'nvidia.ico',
+}
+
+function CompanyMark({ stock, name }: { stock: Stock; name: string }) {
+  const icon = marks[stock.key]
+  const [failed, setFailed] = useState(false)
+  const initial = name.match(/^[NC]?(\p{Script=Han})/u)?.[1] ?? Array.from(name.trim() || stock.code)[0]
+  return icon && !failed ? (
+    <img
+      className="company-mark"
+      src={import.meta.env.BASE_URL + 'marks/' + icon}
+      alt=""
+      width="44"
+      height="44"
+      onError={() => setFailed(true)}
+      data-full={['tencent.png', 'apple.png', 'moutai.ico'].includes(icon)}
+    />
+  ) : (
+    <span className="company-initial" aria-hidden="true">
+      {initial}
+    </span>
+  )
+}
 
 function formatCap(cap: number, currency: string, locale: Locale) {
   if (!cap || cap <= 0) return '--'
@@ -50,6 +86,8 @@ export function Inspector({
   useLayoutEffect(() => {
     if (drawer.current) drawer.current.scrollTop = 0
   }, [s?.key])
+  const name = s ? stockDisplayName(s.code, s.name, locale) : ''
+  const zh = locale === 'zh'
   const quoteTime = meta?.lastUpdated ?? s?.m.lastUpdated
   return (
     <aside
@@ -72,7 +110,19 @@ export function Inspector({
       {s && (
         <>
           <header className="company-hero">
-            <CompanyGlobe lon={s.hqLon} lat={s.hqLat} />
+            <CompanyMark key={s.key} stock={s} name={name} />
+            <div className="company-identity">
+              <h2 id="inspector-title">{name}</h2>
+              <p>
+                {[
+                  s.code,
+                  marketDisplayName(s.m.id, s.m.name, locale),
+                  zh ? s.sector : (englishSectors.get(s.sector) ?? s.sector),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
             <div className="company-actions">
               <button
                 id="watch"
@@ -91,7 +141,7 @@ export function Inspector({
                     strokeLinejoin="round"
                   />
                 </svg>
-              </button>{' '}
+              </button>
               <button
                 id="close-inspector-btn"
                 aria-label={t.inspectorClose}
@@ -103,40 +153,21 @@ export function Inspector({
                 </svg>
               </button>
             </div>
-            <div className="company-symbol">
-              <b>{s.code}</b>
-              {marketDisplayName(s.m.id, s.m.name, locale)}
-            </div>
-            <h2 id="inspector-title">{stockDisplayName(s.code, s.name, locale)}</h2>
-            <dl className="inspector-quote" aria-label={t.inspectorSnapshot}>
-              <div>
-                <dt className="sr-only">{t.latestPrice}</dt>
-                <dd className="quote-price">
-                  {s.missing ? '--' : s.price.toFixed(2)} <small>{s.currency || s.m.currency}</small>
-                </dd>
-              </div>
-              <div>
-                <dt className="sr-only">{t.changePct}</dt>
-                <dd
-                  className="quote-change"
-                  style={{ color: s.missing || s.pct === 0 ? undefined : tint(s.pct) }}
-                >
-                  {!s.missing && s.pct !== 0 && (
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <path
-                        d={s.pct > 0 ? 'M2 12L13 3M5 3H13V11' : 'M2 4L13 13M5 13H13V5'}
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  )}
-                  {s.missing ? '--' : s.pct === 0 ? '0.00%' : change(s.pct)}
-                </dd>
-              </div>
-            </dl>
           </header>
+          <dl className="inspector-quote" aria-label={t.inspectorSnapshot}>
+            <div>
+              <dt className="sr-only">{t.latestPrice}</dt>
+              <dd className="quote-price">
+                {s.missing ? '—' : formatPrice(s.price)} <small>{s.currency || s.m.currency}</small>
+              </dd>
+            </div>
+            <div className="quote-change">
+              <dt>{zh ? '当日涨跌' : 'Day change'}</dt>
+              <dd style={{ color: s.missing || !s.pct ? undefined : tint(s.pct) }}>
+                {s.missing ? '—' : s.pct ? change(s.pct) : '0.00%'}
+              </dd>
+            </div>
+          </dl>
           <div className="company-body">
             {s.retainedAt && (
               <p className="text-xs text-amber-300">
@@ -153,7 +184,19 @@ export function Inspector({
                   ` · ${new Date(s.m.lastUpdated).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', { hour12: false })}`}
               </p>
             )}
-            <dl className="inspector-metrics">
+            {s.missing && (
+              <p className="text-xs text-amber-300">
+                {t.dataLabel} · {t.dataMissing}
+              </p>
+            )}
+            <StockDetails
+              key={s.key}
+              stock={s}
+              locale={locale}
+              onSelect={onSelect}
+              showSession={!!meta && !meta.calendarUnknown && !meta.lastError && !feed?.error}
+            />
+            <dl className="inspector-metrics" data-wide={!zh || s.m.id !== 'CN'}>
               <div>
                 <dt>{t.marketCap}</dt>
                 <dd>{s.missing ? '--' : formatCap(s.marketCap, s.currency || s.m.currency, locale)}</dd>
@@ -170,21 +213,11 @@ export function Inspector({
                         : `${s.turnover} 亿 ${s.currency || s.m.currency}`}
                 </dd>
               </div>
-              <div>
-                <dt>{locale === 'zh' ? '所属行业' : 'Industry'}</dt>
-                <dd>{s.sector || '—'}</dd>
-              </div>
             </dl>
-            {s.missing && (
-              <p className="text-xs text-amber-300">
-                {t.dataLabel} · {t.dataMissing}
-              </p>
-            )}
-            <StockDetails key={s.key} stock={s} locale={locale} onSelect={onSelect} />
             {quoteTime && !s.missing && !s.retainedAt && !feed?.error && !meta?.lastError && (
               <p className="quote-stamp" title={t.dataLocal}>
                 {meta?.sessionDate && (
-                  <span className="session-date">
+                  <span>
                     {locale === 'zh' ? '最近交易日' : 'Latest session'} {meta.sessionDate}
                   </span>
                 )}
@@ -211,8 +244,10 @@ function StockDetails({
   stock,
   locale,
   onSelect,
+  showSession,
 }: {
   stock: Stock
+  showSession: boolean
   locale: Locale
   onSelect: (s: Stock) => void
 }) {
@@ -221,61 +256,26 @@ function StockDetails({
   )
   const zh = locale === 'zh'
   const comparison = tab === 'compare' ? compareStocks(stock) : null
-  const maxMove = Math.max(...(comparison?.peers.map((peer) => Math.abs(peer.pct)) ?? []), 0.01)
   const gap = comparison ? Number((stock.pct - comparison.median).toFixed(2)) : 0
   return (
     <>
       <div className="detail-switch" role="group" aria-label={zh ? '个股详情' : 'Stock details'}>
         {hasDetailsApi && (
           <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <path d="M2 16l6-7 5 4 9-10 M16 3h6v6 M2 21h20" />
-            </svg>
             {zh ? '股价走势' : 'Chart'}
           </button>
         )}
         <button type="button" aria-pressed={tab === 'profile'} onClick={() => setTab('profile')}>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M3 21h18M5 21V3h10v18m0-13h5v13M9 7h2m-2 4h2m-2 4h2" />
-          </svg>
           {zh ? '公司档案' : 'Profile'}
         </button>
         <button type="button" aria-pressed={tab === 'compare'} onClick={() => setTab('compare')}>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M4 20V9h3v11zM11 20V3h3v17zM18 20V12h3v8z" />
-          </svg>
           {zh ? '行情对比' : 'Compare'}
         </button>
+        {showSession && stock.m.open != null && (
+          <span className="quote-session" data-open={stock.m.open}>
+            {stock.m.open ? messages[locale].marketOpen : messages[locale].marketClosed}
+          </span>
+        )}
       </div>
       <div className="detail-panel">
         {hasDetailsApi && (
@@ -324,14 +324,18 @@ function StockDetails({
             </p>
             {comparison.peers.length > 0 && (
               <>
-                <p>
-                  {comparison.close
-                    ? zh
-                      ? '市值最接近 · 点击定位'
-                      : 'Closest by market cap · Select to locate'
-                    : zh
-                      ? '按市值排序 · 点击定位'
-                      : 'Largest by market cap · Select to locate'}
+                <p className="peer-heading">
+                  <span>
+                    {comparison.close
+                      ? zh
+                        ? '市值相近'
+                        : 'Closest by market cap'
+                      : zh
+                        ? '市值排名'
+                        : 'Largest by market cap'}
+                  </span>
+                  <span>{messages[locale].marketCap}</span>
+                  <span>{messages[locale].changePct}</span>
                 </p>
                 {comparison.peers.map((s) => (
                   <button type="button" key={s.key} onClick={() => onSelect(s)}>
@@ -342,7 +346,6 @@ function StockDetails({
                     <span>{formatCap(s.marketCap, s.currency, locale)}</span>
                     <b style={{ color: s.pct ? tint(s.pct) : undefined }}>
                       {s.pct ? change(s.pct) : '0.00%'}
-                      <i aria-hidden="true" style={{ width: (Math.abs(s.pct) / maxMove) * 100 + '%' }} />
                     </b>
                   </button>
                 ))}

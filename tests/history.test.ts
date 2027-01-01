@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { chartSeries, isHistory, rangePoints, type Close } from '../src/market/history'
+import { formatPrice, chartSeries, isHistory, rangePoints, type Close } from '../src/market/history'
 
 const points: Close[] = [
   ['2023-02-28', 40],
@@ -36,4 +36,11 @@ it('rejects duplicate dates, invalid prices and mismatched currencies', () => {
   expect(isHistory({ ...response, points: [] }, 'CNY')).toBe(false)
   expect(isHistory({ ...response, points: [points[0], points[0]] }, 'CNY')).toBe(false)
   expect(isHistory({ ...response, points: [points[0], ['2024-02-28', 0]] }, 'CNY')).toBe(false)
+})
+
+it('uses the same precision for the selected quote, close and price scale', () => {
+  expect(formatPrice(1568)).toBe('1,568.00')
+  expect(formatPrice(9.876)).toBe('9.876')
+  expect(formatPrice(0.0123)).toBe('0.0123')
+  expect(formatPrice(1.2)).toBe('1.20')
 })
