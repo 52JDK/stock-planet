@@ -10,6 +10,8 @@ from urllib.parse import quote, urlsplit
 
 import yfinance as yf
 
+import cn_companies
+
 TTL = 30 * 86400
 _slots = threading.BoundedSemaphore(3)
 _pending = set()
@@ -19,9 +21,8 @@ _guard = threading.Lock()
 
 def yahoo_symbol(market, code):
     if market == "CN":
-        if not re.fullmatch(r"[036]\d{5}", code):
-            return None
-        return code + (".SS" if code.startswith("6") else ".SZ")
+        symbol = cn_companies.security(code)
+        return symbol.replace(".SH", ".SS") if symbol else None
     return code if re.fullmatch(r"[A-Za-z0-9.&-]{1,32}", code) else None
 
 
@@ -69,7 +70,14 @@ def company_profile(store, market, code):
             return fallback
         _pending.add(key)
     try:
-        profile = fetch_profile(symbol)
+        profile = None
+        if market == "CN":
+            try:
+                profile = cn_companies.profile(code)
+            except Exception as exc:
+                print(f"[profile] CN primary: {type(exc).__name__}", flush=True)
+        if not profile:
+            profile = fetch_profile(symbol)
         if profile:
             store.save_profile(market, code, now, json.dumps(profile, ensure_ascii=False))
             return 200, profile

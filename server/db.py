@@ -177,6 +177,8 @@ class QuoteStore:
                     code, ("", 0.0, "", None, None)
                 )
                 sector = str(row.get("sector") or "").strip() or prev_sector
+                if market_id == "CN" and prev_sector:
+                    sector = prev_sector
                 market_cap = float(row.get("market_cap") or 0.0) or prev_cap
                 name = str(row.get("name") or code).strip()
                 if fallback and code in previous and any("\u4e00" <= c <= "\u9fff" for c in previous[code]):

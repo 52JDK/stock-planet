@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createTestSnapshot } from './fixtures'
+import { buildUniverseFromSnapshot, syncUniverseFromSnapshot } from '../src/market/universe'
 import { marketAge, readFeed } from '../src/market/feed'
 
 const signal = new AbortController().signal
@@ -58,4 +60,20 @@ it('rejects incomplete revisions without modifying prior data', async () => {
 it('reports time since last refresh and handles unpopulated markets', () => {
   expect(marketAge(manifest.asOf, 'zh', Date.parse(manifest.asOf) + 300000)).toContain('5')
   expect(marketAge(null, 'zh')).toBe('')
+})
+
+it('updates market status without rereading unchanged market rows', () => {
+  const prev = createTestSnapshot()
+  const data = buildUniverseFromSnapshot(prev)
+  const next = {
+    ...prev,
+    openMarkets: [],
+    markets: { ...prev.markets, US: prev.markets.US.map((q) => ({ ...q, price: 22 })) },
+  }
+  const price = vi.spyOn(prev.markets.CN, 'map')
+  const result = syncUniverseFromSnapshot(data, next, null, true, prev)
+  expect(result.rebuilt).toBe(false)
+  expect(price).not.toHaveBeenCalled()
+  expect(data.markets.find((m) => m.id === 'CN')?.open).toBe(false)
+  expect(data.stocks.find((s) => s.key === 'US-AAPL')?.price).toBe(22)
 })

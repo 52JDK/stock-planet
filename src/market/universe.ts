@@ -219,6 +219,18 @@ export function formatSector(raw: string) {
 
 function clusterIndexFor(marketId: string, groupCount: number, code: string, rawSector: string, seed: number) {
   if (marketId === 'CN' && code in CN_SECTOR_HINTS) return CN_SECTOR_HINTS[code] % groupCount
+  // Assign known A-share industries to the existing thematic clusters. The
+  // exact provider label remains on the stock for same-industry comparisons.
+  if (marketId === 'CN' && rawSector) {
+    if (/云服务|计算机|服务器|软件|通信|互联网服务/.test(rawSector)) return 0
+    if (/半导体|集成电路|电子元件|电子器件|显示器件|光学元件|LED/.test(rawSector)) return 1
+    if (/储能|新能源|电池|风能|太阳能|汽车|乘用车|商用车/.test(rawSector)) return 2
+    if (/机械|机床|机器人|装备|设备|仪表|制造/.test(rawSector)) return 3
+    if (/银行|城商行|证券|金融|保险|信托|支付/.test(rawSector)) return 4
+    if (/医疗|医药|中药|化学制剂|原料药|辅料药/.test(rawSector)) return 5
+    if (/酒|饮料|食品|乳制品|家电|消费|零售|餐饮|百货|服装|旅游/.test(rawSector)) return 6
+    if (/煤炭|石油|矿|钢|黄金|稀土|金属|化工|建材|水泥|铜|锂|铝/.test(rawSector)) return 7
+  }
   if (rawSector) {
     if (groupCount === 7) {
       if (rawSector === 'Technology') return 0
@@ -315,14 +327,15 @@ export function createEmptyUniverse(): Universe {
   return { markets, cities, stocks: [], landmarks: [] }
 }
 
-function sameRoster(data: Universe, snapshot: LiveSnapshot) {
+function sameRoster(data: Universe, snapshot: LiveSnapshot, previous?: LiveSnapshot) {
   for (const market of data.markets) {
     const incoming = snapshot.markets[market.id] ?? []
     if (incoming.length !== market.stocks.length) return false
+    if (incoming === previous?.markets[market.id]) continue
     const byCode = new Map(market.stocks.map((s) => [s.code, s]))
     for (const quote of incoming) {
       const prev = byCode.get(quote.code)
-      if (!prev) return false
+      if (!prev || prev.sector !== formatSector(quote.sector || '')) return false
       // Rebuild if newly enriched HQ coordinates appeared for previously unmapped stocks.
       if (quote.hqLon !== prev.hqLon || quote.hqLat !== prev.hqLat) return false
     }
@@ -376,18 +389,21 @@ export function syncUniverseFromSnapshot(
   snapshot: LiveSnapshot,
   savedWatch: Set<string> | null,
   geoLayout = true,
+  previous?: LiveSnapshot,
 ) {
   const openSet = new Set(snapshot.openMarkets ?? [])
   const activeWatch = savedWatch ?? DEFAULT_WATCH_KEYS
 
-  if (data.stocks.length > 0 && sameRoster(data, snapshot)) {
+  if (data.stocks.length > 0 && sameRoster(data, snapshot, previous)) {
     let total = 0
     for (const market of data.markets) {
       const incoming = snapshot.markets[market.id] ?? []
-      const byCode = new Map(incoming.map((q) => [q.code, q]))
-      for (const stock of market.stocks) {
-        const quote = byCode.get(stock.code)
-        if (quote) applyQuoteFields(stock, quote, market, activeWatch)
+      if (incoming !== previous?.markets[market.id]) {
+        const byCode = new Map(incoming.map((q) => [q.code, q]))
+        for (const stock of market.stocks) {
+          const quote = byCode.get(stock.code)
+          if (quote) applyQuoteFields(stock, quote, market, activeWatch)
+        }
       }
       market.count = market.stocks.length
       market.open = openSet.has(market.id)

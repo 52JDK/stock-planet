@@ -1,6 +1,6 @@
 # 股票星球行情服务
 
-生产环境用 systemd 运行独立的 Python 发布进程。Nginx 只提供只读 JSON，数据库存放在站点目录之外。前端部署和行情服务部署分开进行。
+生产环境用 systemd 运行独立的 Python 发布进程。Nginx 提供只读行情 JSON，并将 /api/history 和 /api/company 限流后转发至 127.0.0.1:8788。数据库存放在站点目录之外。前端部署和行情服务部署分开进行。
 
 ## 更新服务
 
@@ -11,3 +11,7 @@
 5. 核对 [版本清单](https://quotes.52jdk.com/manifest.json) 和 [完整快照](https://quotes.52jdk.com/snapshot.json) 的 revision、marketMeta、staleMarkets 和市场数量。入库时间不代表交易所成交时间。主源中断后重点看 retained 和 lastError。
 
 新实例上线前用同一服务用户和数据库路径执行一次 `server/quotes.py --bootstrap-all --export /var/lib/stock-planet/seed.json` 初始化所有市场。不要在后台发布进程运行时并行初始化。域名使用 A 记录，公网 IP 变更后需更新解析。
+
+## 详情服务
+
+`QUOTE_DETAILS_PORT` 控制本机监听端口。只允许查询当前行情名单中的股票。升级时一并安装 `cn_companies.py`、`profiles.py`、`price_history.py` 和对应的数据库模块。线上前端使用 `VITE_QUOTE_API_URL` 读取详情，行情仍使用 `VITE_MARKET_FEED`。部署后核对行业匹配数量、日线和档案响应，并确认 Nginx 未代理健康检查或数据库路径。

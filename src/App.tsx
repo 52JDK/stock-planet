@@ -179,7 +179,7 @@ export default function App() {
           pollTimer = window.setTimeout(() => void loadSnapshot(), 30_000)
           return
         }
-        const result = applyLiveSnapshot(data, snapshot, watchKeys.current, store.getState().geoLayout)
+        const result = applyLiveSnapshot(data, snapshot, watchKeys.current, store.getState().geoLayout, current)
         if (base && !fallback) current = snapshot as Awaited<ReturnType<typeof readFeed>>
         if (result.rebuilt) engine.current?.rebuild()
         store.setState((s) => ({ revision: s.revision + 1 }))

@@ -23,6 +23,8 @@ export interface MarketMetaEntry {
   source?: string
   tier: 'major' | 'developed' | 'regional'
   calendarUnknown?: boolean
+  sessionDate?: string
+  nextOpen?: string
   retained?: number
   count: number
   lastUpdated: string | null
@@ -62,15 +64,19 @@ export function turnoverLabel(source?: string, locale: Locale = 'zh') {
   return t.turnover
 }
 
-export const quoteApiBase = (
-  import.meta.env.VITE_QUOTE_API_URL || 'http://127.0.0.1:8788'
-).replace(/\/$/, '')
+export const quoteApiBase = (import.meta.env.VITE_QUOTE_API_URL || 'http://127.0.0.1:8788').replace(
+  /\/$/,
+  '',
+)
 
 export const staticSnapshotUrl = (import.meta.env.VITE_SNAPSHOT_URL || './snapshot.json').trim()
 
 export const useStaticSnapshot =
   Boolean(import.meta.env.VITE_SNAPSHOT_URL) ||
   (!import.meta.env.DEV && !import.meta.env.VITE_QUOTE_API_URL)
+
+// Pages uses a static fallback snapshot and a separate API for on-demand details.
+export const hasDetailsApi = !useStaticSnapshot || Boolean(import.meta.env.VITE_QUOTE_API_URL)
 
 export const snapshotUrl = useStaticSnapshot ? staticSnapshotUrl : `${quoteApiBase}/api/snapshot`
 

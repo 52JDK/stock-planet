@@ -36,6 +36,7 @@ import exchange_calendars as xcals
 import requests
 import yfinance as yf
 
+import cn_companies
 from profiles import company_profile
 from price_history import daily_history
 from db import DEFAULT_DB_PATH, QuoteStore
@@ -845,13 +846,61 @@ def enrich_hk_sectors() -> int:
     return store.enrich_sectors("HK", sector_map)
 
 
+def session_info(market_id, moment):
+    """Trading calendar context only. This is not a per-trade timestamp."""
+    import pandas as pd
+
+    stamp = pd.Timestamp(moment)
+    sessions = []
+    openings = []
+    for code in CALENDARS.get(market_id, ()):
+        schedule = _calendar(code).schedule
+        past = schedule[schedule["open"] <= stamp]
+        future = schedule[schedule["open"] > stamp]
+        if not past.empty:
+            row = past.iloc[-1]
+            sessions.append((row["open"], past.index[-1].date().isoformat()))
+            if pd.notna(row.get("break_start")) and row["break_start"] <= stamp < row["break_end"]:
+                openings.append(row["break_end"])
+        if not future.empty:
+            openings.append(future.iloc[0]["open"])
+    return {
+        "sessionDate": max(sessions)[1] if sessions else None,
+        "nextOpen": min(openings).isoformat() if openings else None,
+    }
+
+
+sectors_ready = threading.Event()
+
+
+def update_cn_sectors():
+    # Do network I/O outside both the quote loop and the SQLite transaction.
+    while True:
+        try:
+            if not store.get_market_meta().get("CN", {}).get("count"):
+                time.sleep(60)
+                continue
+            matched = store.enrich_sectors("CN", cn_companies.sectors())
+            print(f"[quotes] CN industries: {matched} matched", flush=True)
+            sectors_ready.set()
+            time.sleep(86400)
+        except Exception as exc:
+            print(f"[quotes] CN industries retained: {type(exc).__name__}", flush=True)
+            time.sleep(3600)
+
+
 def reload_snapshot() -> dict | None:
     global snapshot, last_error
     loaded = store.load_snapshot(MARKET_ORDER, open_markets(), SOURCE, now_iso())
     if loaded:
         moment = datetime.now(timezone.utc)
         for mid, meta in loaded["marketMeta"].items():
-            if mid not in loaded["openMarkets"] and calendar_unknown(mid, moment):
+            if calendar_unknown(mid, moment):
+                meta["calendarUnknown"] = mid not in loaded["openMarkets"]
+                continue
+            try:
+                meta.update(session_info(mid, moment))
+            except (KeyError, ValueError, TypeError, IndexError):
                 meta["calendarUnknown"] = True
     with lock:
         snapshot = loaded
@@ -977,6 +1026,9 @@ def scheduler_loop() -> None:
 
             # Failed refreshes also change metadata (lastError and staleMarkets).
             changed = bool(urgent or idle)
+            if sectors_ready.is_set():
+                sectors_ready.clear()
+                changed = True
             if now_ts - last_index_refresh >= 300:
                 try:
                     if refresh_indices() > 0:
@@ -1197,11 +1249,15 @@ if __name__ == "__main__":
             )
         else:
             print(f"[quotes] {DB_PATH} is empty; bootstrapping major markets first...", flush=True)
+        threading.Thread(target=update_cn_sectors, daemon=True).start()
         if args.publisher:
             if not os.environ.get("QUOTE_PUBLISH_DIR"):
                 parser.error("--publisher requires QUOTE_PUBLISH_DIR")
             if initial:
                 publish(Path(os.environ["QUOTE_PUBLISH_DIR"]), initial)
+            if os.environ.get("QUOTE_DETAILS_PORT"):
+                details = ThreadingHTTPServer(("127.0.0.1", int(os.environ["QUOTE_DETAILS_PORT"])), Handler)
+                threading.Thread(target=details.serve_forever, daemon=True).start()
             scheduler_loop()
             raise SystemExit(1)
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)

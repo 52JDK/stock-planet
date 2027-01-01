@@ -520,6 +520,22 @@ a:focus-visible {
   font-size: 17px;
   font-weight: 650;
 }
+.market-session {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 11px;
+  margin-top: 7px;
+  color: #a3b5c8;
+}
+.market-session b, .session-date {
+  color: #c3dfef;
+  font-weight: 500;
+}
+.market-overview-summary {
+  flex-wrap: wrap;
+}
 .market-breadth-bar {
   display: flex;
   overflow: hidden;
@@ -572,7 +588,7 @@ a:focus-visible {
 .market-source {
   margin-top: 8px;
   color: #8fa9bf;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 .inspector-quote,

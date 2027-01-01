@@ -272,12 +272,10 @@ Third-party code, maps, and market data keep their own terms — see [NOTICE.md]
 
 Pull requests are welcome. By submitting code you confirm you have the right to submit it and agree to license your contribution under MITNC-1.0. Please make sure `pnpm typecheck`, `pnpm test`, and `pnpm build` pass. Never commit API keys, passwords, database files (`server/market.db`), or unlicensed snapshots.
 
-## Company profiles
+## Profiles, comparisons and history
 
-Select a stock or search by ticker to see its profile below the quote. Static builds use only the bundled bilingual catalog, with sources and review dates. For other stocks the local server sends the selected ticker to Yahoo Finance on demand. Summaries are usually in English. Profiles are cached separately in SQLite for 30 days, marked as stale if refresh fails, and excluded from public snapshots. Fetch dates indicate retrieval time. Map positions may be approximate. Headquarters come from profile data.
+The hosted site and local relay prefer the built-in bilingual profiles. For other stocks the service requests company facts on demand, using Eastmoney for A-shares and Yahoo Finance as a fallback or for other markets. Profiles are cached in SQLite for 30 days. A-share industries refresh daily using Eastmoney exchange and ticker identifiers. Comparisons favor the same market and industry and exclude missing or carried-over quotes.
 
-## Daily chart (local relay)
+Selecting a stock requests up to five years of Yahoo Finance daily closes via `/api/history`. The chart excludes unfinished sessions, skips missing dates, and may end before the latest quote. The relay caches the series for one hour and flags stale responses. The default range is one month. 5D uses five valid trading sessions. Use the pointer, drag or use arrow keys to inspect daily values.
 
-Run `pnpm dev:all` and select a stock. Opening the inspector requests up to five years of daily closes from Yahoo Finance by ticker via `/api/history?market=CN&code=300750`. SQLite caches each series separately for one hour. Refresh failures mark old data as stale. The chart uses Yahoo Close without additional dividend adjustment, skips missing and unfinished sessions, and may end before the latest quote. Static snapshots and GitHub Pages neither include nor request this history.
-
-The default window is one month. 5D uses five valid sessions. Period change compares the first and last displayed closes. Low and high refer to closing prices. Hover, drag horizontally on touchscreens, or focus the chart and use the arrow keys or Home / End.
+Session dates come from exchange calendars. Sync time records ingestion, and next open uses browser local time. These are not timestamps of individual trades. A static build without `VITE_QUOTE_API_URL` uses only bundled profiles and comparisons.

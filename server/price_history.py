@@ -12,6 +12,7 @@ import yfinance as yf
 from profiles import yahoo_symbol
 
 TTL = 3600
+_retry = {}
 _slots = threading.BoundedSemaphore(3)
 # Bound simultaneous work and let repeat selections share the first result.
 _locks = [threading.Lock() for _ in range(128)]
@@ -61,21 +62,24 @@ def daily_history(store, market, code, currency, subunits):
     symbol = yahoo_symbol(market, code)
     if not symbol:
         return 404, {}
-    with _locks[hash((market, code)) % len(_locks)]:
+    key = (str(store.db_path), market, code)
+    with _locks[hash(key) % len(_locks)]:
         cached = store.read_history(market, code)
         previous = json.loads(cached["payload"]) if cached else None
         if previous and previous["currency"] != currency:
             previous = None
         if previous and time.time() - cached["fetched"] < TTL:
             return 200, previous
-        if _slots.acquire(False):
+        if time.time() >= _retry.get(key, 0) and _slots.acquire(False):
             try:
                 data = fetch_history(symbol, currency, subunits)
                 if data and (not previous or data["points"][-1][0] >= previous["points"][-1][0]):
                     store.save_history(market, code, time.time(), json.dumps(data, separators=(",", ":")))
+                    _retry.pop(key, None)
                     return 200, data
             except Exception as exc:
                 print(f"[history] {symbol}: {type(exc).__name__}", flush=True)
             finally:
                 _slots.release()
+            _retry[key] = time.time() + 30
         return (200, {**previous, "stale": True}) if previous else (503, {})

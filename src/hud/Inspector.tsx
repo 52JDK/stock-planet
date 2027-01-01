@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { compareStocks } from '../market/compare'
 import { CompanyProfile } from './CompanyProfile'
 import type { Market, Stock } from '../market/types'
-import { turnoverLabel, useStaticSnapshot, type FeedState } from '../market/live'
+import { turnoverLabel, hasDetailsApi, type FeedState } from '../market/live'
 import { change, tint } from '../market/filters'
 import { marketDisplayName, messages, stockDisplayName, type Locale } from '../i18n'
 import { MarketOverview } from './MarketOverview'
@@ -43,7 +43,8 @@ export function Inspector({
   onCollapse: () => void
 }) {
   const t = messages[locale]
-  const quoteTime = s && (feed?.marketMeta?.[s.m.id]?.lastUpdated ?? s.m.lastUpdated)
+  const meta = s ? feed?.marketMeta?.[s.m.id] : undefined
+  const quoteTime = meta?.lastUpdated ?? s?.m.lastUpdated
   return (
     <aside
       id="inspector-drawer"
@@ -127,13 +128,28 @@ export function Inspector({
             </div>
             <div>
               <dt>{t.dataLabel}</dt>
-              <dd>{s.missing ? t.dataMissing : t.dataLocal}</dd>
+              <dd>
+                {s.missing
+                  ? t.dataMissing
+                  : s.retainedAt || feed?.error || meta?.lastError
+                    ? t.staleHint
+                    : t.dataLocal}
+              </dd>
             </div>
           </dl>
-          {quoteTime && !s.missing && !feed?.error && !feed?.stale?.includes(s.m.id) && (
+          {quoteTime && !s.missing && !s.retainedAt && !feed?.error && !meta?.lastError && (
             <p className="inspector-meta">
-              {locale === 'zh' ? '行情更新' : 'Quotes updated'} ·{' '}
+              {meta?.sessionDate && (
+                <span className="session-date">
+                  {locale === 'zh' ? '最近交易日' : 'Latest session'} {meta.sessionDate} ·{' '}
+                </span>
+              )}
+              {locale === 'zh' ? '同步' : 'Synced'}{' '}
               {new Date(quoteTime).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
+                month: 'numeric',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
                 hour12: false,
               })}
             </p>
@@ -166,7 +182,7 @@ function StockDetails({
   onSelect: (s: Stock) => void
 }) {
   const [tab, setTab] = useState<'history' | 'profile' | 'compare'>(
-    useStaticSnapshot ? 'profile' : 'history',
+    hasDetailsApi ? 'history' : 'profile',
   )
   const zh = locale === 'zh'
   const comparison = tab === 'compare' ? compareStocks(stock) : null
@@ -174,7 +190,7 @@ function StockDetails({
   return (
     <>
       <div className="detail-switch" role="group" aria-label={zh ? '个股详情' : 'Stock details'}>
-        {!useStaticSnapshot && (
+        {hasDetailsApi && (
           <button type="button" aria-pressed={tab === 'history'} onClick={() => setTab('history')}>
             {zh ? '股价走势' : 'Chart'}
           </button>
@@ -186,7 +202,7 @@ function StockDetails({
           {zh ? '行情对比' : 'Compare'}
         </button>
       </div>
-      {!useStaticSnapshot && (
+      {hasDetailsApi && (
         <div hidden={tab !== 'history'}>
           <PriceChart stock={stock} locale={locale} />
         </div>

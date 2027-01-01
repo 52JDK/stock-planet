@@ -1,3 +1,6 @@
+limit_req_zone $binary_remote_addr zone=stock_details:1m rate=2r/s;
+limit_conn_zone $server_name zone=stock_details_total:1m;
+
 server {
     listen 80;
     server_name quotes.52jdk.com;
@@ -16,6 +19,16 @@ server {
     gzip_types application/json;
     gzip_vary on;
     gzip_comp_level 4;
+    location ~ ^/api/(company|history)$ {
+        limit_except GET { deny all; }
+        limit_req zone=stock_details burst=12 nodelay;
+        limit_req_status 429;
+        limit_conn stock_details_total 18;
+        proxy_pass http://127.0.0.1:8788;
+        proxy_read_timeout 16s;
+        proxy_hide_header Access-Control-Allow-Origin;
+        add_header Access-Control-Allow-Origin https://52jdk.github.io always;
+    }
     location ~ ^/(manifest|snapshot)\.json$ {
         add_header Access-Control-Allow-Origin https://52jdk.github.io always;
         add_header Cache-Control "no-cache" always;

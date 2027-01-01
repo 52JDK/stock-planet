@@ -27,6 +27,36 @@ class QuoteTests(unittest.TestCase):
         self.row = {"code": "TEST", "price": 12, "pct": 1}
         self.store.save_market_quotes("US", "major", [self.row], "yfinance", "2025-01-01T00:00:00Z")
 
+    def test_break_and_holiday_session_context(self):
+        from datetime import datetime
+
+        at = lambda text: quotes.session_info("CN", datetime.fromisoformat(text))
+        holiday = at("2027-01-01T04:12:00Z")
+        self.assertEqual(holiday["sessionDate"], "2026-12-31")
+        self.assertEqual(holiday["nextOpen"], "2027-01-04T01:30:00+00:00")
+        self.assertEqual(at("2027-01-04T04:00:00Z")["nextOpen"], "2027-01-04T05:00:00+00:00")
+
+    def test_cn_details_and_industry_preservation(self):
+        import cn_companies as cn
+        import profiles
+
+        self.assertEqual(cn.security("920001"), "920001.BJ")
+        self.assertEqual(cn.security("301698"), "301698.SZ")
+        self.assertIsNone(cn.security("bad"))
+        company = {"SECUCODE": "600519.SH", "ORG_NAME": "Company", "EM2016": "Food-Wine",
+                   "ORG_WEB": "javascript:bad"}
+        with patch.object(cn, "query", return_value={"data": [company]}) as fetch:
+            self.assertIsNone(cn.profile("301698"))
+            for _ in range(2):
+                status, profile = profiles.company_profile(self.store, "CN", "600519")
+                self.assertEqual((status, profile["industry"], profile["website"]), (200, "Wine", ""))
+            self.assertEqual(fetch.call_count, 2)
+        row = {**self.row, "code": "600519", "sector": "Wine"}
+        self.store.save_market_quotes("CN", "major", [row], "AKShare", quotes.now_iso())
+        self.store.save_market_quotes("CN", "major", [{**row, "sector": "Consumer"}], "yfinance", quotes.now_iso())
+        data = self.store.load_snapshot(["CN"], [], "test", quotes.now_iso())
+        self.assertEqual(data["markets"]["CN"][0]["sector"], "Wine")
+
     def test_completed_daily_closes(self):
         import pandas as pd
         import price_history

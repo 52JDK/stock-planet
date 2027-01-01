@@ -31,7 +31,19 @@ export function MarketOverview({
     { label: t.leader, stock: leader },
     { label: t.laggard, stock: laggard },
   ]
-  const retained = feed?.marketMeta?.[market.id]?.retained ?? 0
+  const meta = feed?.marketMeta?.[market.id]
+  const retained = meta?.retained ?? 0
+  const zh = locale === 'zh'
+  const nextOpen =
+    !market.open && meta?.nextOpen && Date.parse(meta.nextOpen) > Date.now()
+      ? new Date(meta.nextOpen).toLocaleString(zh ? 'zh-CN' : 'en-US', {
+          month: 'numeric',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+      : null
   const age = marketAge(market.lastUpdated, locale)
   const updatedLabel = market.lastUpdated
     ? new Date(market.lastUpdated).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US', {
@@ -94,11 +106,11 @@ export function MarketOverview({
                     ? '交易状态待确认'
                     : 'Session unconfirmed'
                   : t.marketClosed}
-              {age && (
+              {market.open && age && (
                 <span title={updatedLabel || ''}>
                   {' '}
                   · {age}
-                  {locale === 'zh' ? '更新' : ''}
+                  {zh ? '同步' : ''}
                 </span>
               )}
             </p>
@@ -113,6 +125,18 @@ export function MarketOverview({
               </dd>
             </dl>
           </div>
+          {meta?.sessionDate && (
+            <div className="market-session">
+              <span>
+                {zh ? '最近交易日' : 'Latest session'} <b>{meta.sessionDate}</b>
+              </span>
+              {nextOpen && (
+                <span>
+                  {zh ? '下次开市' : 'Next open'} <b>{nextOpen}</b>
+                </span>
+              )}
+            </div>
+          )}
           <div className="market-breadth-bar" aria-hidden="true">
             {breadth.map(({ label, value, color }) => (
               <span key={label} style={{ flexGrow: value, backgroundColor: color }} />

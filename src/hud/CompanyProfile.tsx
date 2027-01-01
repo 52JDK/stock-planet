@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { localProfile, type Profile } from '../market/companyCatalog'
-import { quoteApiBase, useStaticSnapshot } from '../market/live'
+import { quoteApiBase, hasDetailsApi } from '../market/live'
 import type { Stock } from '../market/types'
 import type { Locale } from '../i18n'
 
@@ -21,7 +21,7 @@ export function CompanyProfile({ stock, locale }: { stock: Stock; locale: Locale
   const [expanded, expand] = useState(false)
   const market = stock.m.id,
     code = stock.code
-  const query = !local && !useStaticSnapshot
+  const query = !local && hasDetailsApi
   useEffect(() => {
     if (!query) return
     const controller = new AbortController()
@@ -61,7 +61,7 @@ export function CompanyProfile({ stock, locale }: { stock: Stock; locale: Locale
               .join('　')}
           </p>
           {info.summary && (
-            <p lang={local ? locale : 'en'}>
+            <p lang={local ? locale : info.source === '东方财富' ? 'zh' : 'en'}>
               {long && !expanded
                 ? info.summary.slice(0, 220).replace(/\s+\S*$/, '') + '…'
                 : info.summary}
@@ -81,7 +81,7 @@ export function CompanyProfile({ stock, locale }: { stock: Stock; locale: Locale
             {info.stale && (zh ? ' · 缓存已过期' : ' · Outdated cache')}
           </small>
         </>
-      ) : useStaticSnapshot ? (
+      ) : !hasDetailsApi ? (
         <p>{zh ? '静态版暂未收录这家公司的资料。' : 'This company is not in the static catalog.'}</p>
       ) : remote === null ? (
         <p>

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { marketBreadth } from '../src/market/summary'
 import { compareStocks } from '../src/market/compare'
 import type { Stock } from '../src/market/types'
 const row = (key: string, pct: number, marketCap: number, sector = '科技') =>
@@ -33,4 +34,20 @@ it('falls back to market without sector and excludes foreign currency from cap r
   })
   s.m.stocks = [s]
   expect(compareStocks(s)).toBeNull()
+})
+
+it('excludes old prices from breadth, movers and peer comparisons', () => {
+  const s = fixture()
+  const old = s.m.stocks[1]
+  old.m = s.m
+  old.retainedAt = '2026-12-30T02:30:00Z'
+  expect(compareStocks(s)?.count).toBe(1)
+  expect(compareStocks(old)).toBeNull()
+  expect(marketBreadth([old, s.m.stocks[4]])).toEqual({
+    rising: 0,
+    falling: 0,
+    flat: 0,
+    leader: undefined,
+    laggard: undefined,
+  })
 })

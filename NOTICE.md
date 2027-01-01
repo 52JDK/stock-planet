@@ -65,3 +65,7 @@ websites they access are **not** open data. They may be delayed, incomplete, or
 subject to source-site terms and personal-use restrictions. See the
 [data source credits](./README.en.md#acknowledgements-and-data-sources). Do not redistribute a
 snapshot of market data as if it were covered by the project license.
+
+### Company and industry data
+
+A-share industries and on-demand company facts use [Eastmoney](https://data.eastmoney.com/). The detail endpoints also use Yahoo Finance via yfinance. These data sources retain their own terms.

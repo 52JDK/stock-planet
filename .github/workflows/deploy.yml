@@ -38,6 +38,7 @@ jobs:
         env:
           VITE_SNAPSHOT_URL: ./snapshot.json
           VITE_MARKET_FEED: https://quotes.52jdk.com
+          VITE_QUOTE_API_URL: https://quotes.52jdk.com
         run: |
           pnpm typecheck
           pnpm test

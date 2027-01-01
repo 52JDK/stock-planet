@@ -8,6 +8,7 @@ User=stockplanet
 Group=stockplanet
 WorkingDirectory=/opt/stock-planet
 Environment=QUOTE_DB_PATH=/var/lib/stock-planet/market.db
+Environment=QUOTE_DETAILS_PORT=8788
 Environment=QUOTE_PUBLISH_DIR=/srv/stock-planet
 Environment=QUOTE_MAJOR_OPEN_S=180
 Environment=OPENBLAS_NUM_THREADS=1
